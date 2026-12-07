@@ -1,0 +1,42 @@
+.lite-science-migration {
+  margin-block: 1rem;
+  border-block: 1px solid var(--rule);
+  padding-block: 0.8rem;
+}
+.lite-science-migration h3 {
+  color: var(--ink);
+  font-size: 1.05rem;
+  margin: 0 0 0.45rem;
+}
+.lite-science-migration p {
+  line-height: 1.5;
+  margin: 0.45rem 0 0.75rem;
+}
+.lite-science-migration fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem 1.25rem;
+  margin: 0.9rem 0;
+  padding: 0;
+  border: 0;
+}
+.lite-science-migration label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.lite-science-migration input,
+.lite-science-migration select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+}
+.lite-science-migration button {
+  margin-bottom: 0.35rem;
+}
+.lite-science-migration [role="status"] {
+  padding: 0.6rem 0.8rem;
+  background: var(--paper);
+  border-left: 3px solid var(--green);
+}

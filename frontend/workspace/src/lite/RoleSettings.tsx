@@ -1,5 +1,6 @@
 import { For, Show, onMount } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import type { SettingsPanelId } from "@/components/settings/registry"
 import type { ProjectRequest } from "@/utils/openscience-fetch"
 import { failure, json } from "./api"
 import { selectableLocalModels } from "@/components/settings/local-model-selection"
@@ -38,6 +39,7 @@ export default function RoleSettings(props: {
   directory: string
   sessionID?: string
   onRunning?: (sessionID: string) => void
+  onSettings?: (panel: SettingsPanelId, anchor?: string) => void
 }) {
   const [s, set] = createStore({
     roles: [] as Role[],
@@ -446,6 +448,13 @@ export default function RoleSettings(props: {
       </Show>
       <details>
         <summary>新增模型連線</summary>
+        <Show when={props.onSettings}>
+          {(open) => (
+            <button type="button" onClick={() => open()("models", "provider-api-keys")}>
+              管理 OpenAI 與其他供應商的 API 金鑰
+            </button>
+          )}
+        </Show>
         <label>
           本機 API 位址
           <input

@@ -113,6 +113,19 @@ function toolCallFor(body: ChatRequest): { call: ToolCall; sentinel: string } | 
                 ],
                 multiple: false,
               },
+              ...(sentinel.value.startsWith("E2E_TOOL_QUESTION_lite_multi")
+                ? [
+                    {
+                      header: "Outputs",
+                      question: "Which outputs should the worker prepare?",
+                      options: [
+                        { label: "Chart (Recommended)", description: "Render a figure" },
+                        { label: "Table", description: "Summarize the data" },
+                      ],
+                      multiple: true,
+                    },
+                  ]
+                : []),
             ],
           }),
         },
@@ -146,13 +159,16 @@ function toolCallFor(body: ChatRequest): { call: ToolCall; sentinel: string } | 
         // Agent-relative paths resolve inside the isolated session workspace.
         // Use the fixture repository's real package file so this flow tests
         // permission approval rather than failing on an unrelated missing file.
-        arguments: JSON.stringify({ filePath: PROJECT_PACKAGE, limit: 1 }),
+        arguments: JSON.stringify({
+          filePath: sentinel.value.startsWith("E2E_TOOL_PERMISSION_lite_workspace") ? "package.json" : PROJECT_PACKAGE,
+          limit: 1,
+        }),
       },
     },
   }
 }
 
-function responseChunk(delta: Record<string, unknown>, finishReason: string | null) {
+function responseChunk(delta: Record<string, unknown>, finishReason: string | null, completionTokens = 1) {
   return {
     id: "chatcmpl-e2e",
     created: Math.floor(Date.now() / 1000),
@@ -168,12 +184,41 @@ function responseChunk(delta: Record<string, unknown>, finishReason: string | nu
       ? {
           usage: {
             prompt_tokens: 1,
-            completion_tokens: 1,
-            total_tokens: 2,
+            completion_tokens: completionTokens,
+            total_tokens: 1 + completionTokens,
           },
         }
       : {}),
   }
+}
+
+function delayedStream() {
+  const chunks = [
+    { delay: 2500, data: responseChunk({ role: "assistant", content: "Collecting measurements" }, null) },
+    { delay: 1100, data: responseChunk({ content: " and comparing the results." }, null) },
+    { delay: 600, data: responseChunk({}, "stop", 24) },
+  ]
+  const encoder = new TextEncoder()
+  let index = 0
+  let cancelled = false
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = chunks[index++]
+        if (!chunk) {
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+          controller.close()
+          return
+        }
+        await Bun.sleep(chunk.delay)
+        if (!cancelled) controller.enqueue(encoder.encode("data: " + JSON.stringify(chunk.data) + "\n\n"))
+      },
+      cancel() {
+        cancelled = true
+      },
+    }),
+    { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } },
+  )
 }
 
 export function fakeModelConfig(baseURL: string) {
@@ -302,6 +347,8 @@ export function startFakeModelServer(port: number, hostname = "127.0.0.1") {
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         })
       }
+
+      if (textFrom(body.messages).includes("E2E_STREAM_LITE")) return delayedStream()
 
       const events = tool
         ? [

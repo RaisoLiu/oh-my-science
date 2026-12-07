@@ -16,7 +16,9 @@ bun install --frozen-lockfile
 
 開啟 [本機工作區](http://127.0.0.1:4096/)，從「角色設定 → 新增模型連線」登入 Codex，或填入本機模型的 API 位址。Ollama 預設位址是 `http://localhost:11434/v1`。從「技能與規則」可登錄技能目錄；「檔案」可預覽 PNG、PDF 和含圖片的 Markdown；「GitHub」可檢視變更、提交、推送及建立草稿 PR。
 
-[測試結果與截圖](docs/lite/verification/README.md) · [設計文件](docs/lite/design.md) · [工作區操作說明](frontend/docs/src/content/openscience/workspace.mdx)
+在 Lite 左欄使用「工作台」操作終端機、運算、檔案與對話工具。「設定」可管理模型與憑證。輸入框下的「專案權限」可啟用 YOLO。送出後會顯示模型狀態，完成後可在回覆標頭查看 token/s。
+
+[Claude Science 遷移與研究流程](docs/lite/research-workflows.md) · [測試結果與截圖](docs/lite/verification/README.md) · [設計文件](docs/lite/design.md) · [工作區操作說明](frontend/docs/src/content/openscience/workspace.mdx)
 
 ![輕量工作區首次開啟](docs/lite/verification/first-open.png)
 

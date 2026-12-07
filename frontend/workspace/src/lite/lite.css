@@ -81,6 +81,14 @@ p {
   height: 100dvh;
 }
 .lite-shell {
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    14px/1.55 Inter,
+    "Noto Sans TC",
+    "Noto Sans CJK TC",
+    system-ui,
+    sans-serif;
   display: grid;
   grid-template-columns: 246px minmax(0, 1fr);
   overflow: hidden;
@@ -583,6 +591,7 @@ p {
   gap: 14px;
 }
 .lite-drawer > header {
+  color: var(--ink);
   height: 61px;
   padding: 0 20px;
   border-bottom: 1px solid var(--rule);
@@ -861,4 +870,209 @@ p {
   max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.lite-shell.advanced-open {
+  grid-template-columns: 230px minmax(0, 1fr);
+}
+.lite-shell.advanced-open .lite-main {
+  display: none;
+}
+.lite-workspace-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+}
+.lite-workspace-body > .lite-muted,
+.lite-workspace-body > .lite-warning {
+  padding: 1rem;
+}
+.lite-workspace-body .lite-workbench {
+  background: var(--background-base);
+  color: var(--text-base);
+}
+.lite-projects {
+  color: var(--ink);
+  padding: clamp(16px, 3vw, 40px);
+}
+.lite-project-actions,
+.lite-projects li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.lite-project-actions input,
+.lite-projects button,
+.lite-decision-actions button,
+.lite-access-confirm button {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.25rem 0.7rem;
+  background: var(--paper);
+}
+.lite-projects button[aria-pressed="true"],
+.lite-access-confirm button:first-of-type {
+  color: var(--green);
+  border-color: currentColor;
+}
+.lite-projects ul {
+  padding: 0;
+}
+.lite-projects li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.lite-projects li > div {
+  flex: 1;
+  min-width: 200px;
+}
+.lite-projects li small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.lite-activity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 550;
+  margin: 0.6rem auto 1rem;
+  width: min(100%, 930px);
+  padding: 0 clamp(20px, 4vw, 65px);
+}
+.lite-activity-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  background: #e3eee5;
+  border-radius: 8px;
+}
+.lite-activity-icon i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: lite-thinking 1.3s ease-in-out infinite;
+}
+.lite-activity-icon i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.lite-activity-icon i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes lite-thinking {
+  0%,
+  65%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.55;
+  }
+  32% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lite-activity-icon i {
+    animation: none;
+  }
+}
+.lite-turn-rate {
+  font: 11px var(--font-mono);
+  color: var(--green);
+  white-space: nowrap;
+}
+.lite-access {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lite-access label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.lite-access select {
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.lite-access-confirm,
+.lite-decision-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.lite-decision {
+  padding: 12px 16px;
+  margin: 12px 0;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--rail);
+}
+.lite-decision fieldset {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.lite-decision label,
+.lite-question-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0;
+}
+.lite-decision textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.lite-decision-actions {
+  margin-top: 8px;
+}
+@media (max-width: 780px) {
+  .lite-shell.advanced-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lite-shell.advanced-open .lite-drawer {
+    width: 100%;
+  }
+  .lite-nav {
+    overflow-y: auto;
+  }
+}
+.lite-session-tabs {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 clamp(15px, 3vw, 42px);
+  --color-text: var(--ink);
+  --color-text-muted: var(--muted);
+  --color-surface: var(--paper);
+  --color-border: var(--rule);
+}
+
+.lite-shell .lite-drawer > header :is(h2, button) {
+  color: var(--ink);
+}
+.lite-nav,
+.lite-main,
+.lite-projects,
+.lite-research,
+.lite-drawer > header {
+  color-scheme: light;
 }

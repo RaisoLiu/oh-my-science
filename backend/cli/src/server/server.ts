@@ -36,6 +36,7 @@ import { SessionRoutes } from "./routes/session"
 import { RuntimeRoutes } from "./routes/runtime"
 import { PtyRoutes } from "./routes/pty"
 import { McpRoutes } from "./routes/mcp"
+import { LiteratureRoutes } from "./routes/literature"
 import { ResearchTaskRoutes } from "./routes/research-tasks"
 import { SlackResearch } from "@/research/slack"
 import { ResearchWorker } from "@/research/worker"
@@ -493,6 +494,7 @@ export namespace Server {
         .route("/config", ConfigRoutes())
         .route("/experimental", ExperimentalRoutes())
         .route("/session", SessionRoutes())
+        .route("/literature", LiteratureRoutes())
         .route("/research", ResearchTaskRoutes())
         .route("/runtime", RuntimeRoutes())
         .route("/search", SearchRoutes())

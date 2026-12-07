@@ -8,6 +8,10 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite can import exported Claude Science sessions and artifacts, maintain a project research plan and cited literature library, and export selected data, code, and results with SHA-256 checksums and provenance. The workbench exposes execution history, notebook and manuscript editing, project search and conversation management.
+
+- Lite now includes project and session tools, settings, and inline permission and question replies. The composer exposes project-scoped YOLO access. Conversations show live model activity and measured output tokens per second when the provider reports usage.
+
 - The browser home now opens a lightweight composer immediately, including on a fresh install. The lightweight workspace at `/lite` comes with per-role models and reasoning, isolated workers, snapshot reviews, project rules and skills, file previews, and GitHub actions. Collapsed workers load their transcripts when opened.
 - Workers can run on your own ordered Deep and Fast model lists across ChatGPT sign-in, your keys and the Wallet; a worker that hits a usage limit can resume on the next model; Wallet workers are capped per conversation and announced. Settings move from `subagents.json` to `worker.json` on first start.
 - If you had chosen one Subagent model, it becomes the only entry of your Fast list (for a small, quick model such as a flash, mini or haiku one) or of your Deep list. Its workers now stop as soon as that model hits a usage limit instead of waiting and retrying; add a second model to the list so a stopped worker can resume on it. If that model runs on the Wallet, its workers can spend up to $5 per conversation unless you change the cap. Without a chosen model, workers keep using the calling agent's model.

@@ -1,3 +1,4 @@
+import { providerTimings } from "./provider-timing"
 import { MessageV2 } from "./message-v2"
 import { iife } from "@synsci/util/iife"
 import { Log } from "@/util/log"
@@ -1117,11 +1118,13 @@ export namespace SessionProcessor {
             }
             const resolved = { model: input.model }
             const request = streamInput
+            const timings = providerTimings()
             const stream = await Provider.withRequestContext(requestContext, () =>
               LLM.stream({
                 ...request,
                 route: traceRoute,
                 trace: { messageID: input.assistantMessage.id, attempt: attempt + 1 },
+                timings,
                 onResponse: () => progress("waiting_first_token"),
                 onModelResolved: (model) => {
                   resolved.model = model
@@ -1352,6 +1355,7 @@ export namespace SessionProcessor {
                     type: "step-finish",
                     usage: {
                       route,
+                      providerDurationMs: timings.take(),
                       reported: observation.usage,
                       reportedCostUSD: observation.cost_usd,
                       cost: {

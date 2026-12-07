@@ -1,4 +1,4 @@
-import { createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid-js"
+import { createEffect, createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid-js"
 import { taskPhase, writtenFiles, type TaskPhase } from "@synsci/ui/tool-display"
 import { workspaceReceiptPath } from "@/utils/markdown-assets"
 import { isContinuationCarrier } from "@synsci/ui/session-turn-carrier"
@@ -7,6 +7,8 @@ import { createStore, produce, reconcile } from "solid-js/store"
 import { createOpenScienceRuntime, RuntimeEventCursorError } from "@synsci/sdk/v2/runtime"
 import type {
   Message,
+  PermissionRequest,
+  QuestionRequest,
   Part,
   RuntimeEvent,
   Session,
@@ -15,6 +17,8 @@ import type {
 } from "@synsci/sdk/v2/client"
 import { openscienceFetch } from "@/utils/openscience-fetch"
 import { failure, server, type ProjectApi } from "./api"
+import { outputThroughput } from "./throughput"
+import PendingDecisions from "./PendingDecisions"
 
 const Markdown = lazy(() => import("./Markdown"))
 const clock = (time: number) =>
@@ -70,6 +74,20 @@ function Messages(props: {
               <header>
                 <strong>{row.info.role === "assistant" ? "OpenScience" : "你"}</strong>
                 <time>{clock(row.info.time.created)}</time>
+                <Show when={row.info.role === "assistant" && outputThroughput(row.parts)}>
+                  {(rate) => (
+                    <small
+                      class="lite-turn-rate"
+                      title={`${rate().tokens} 個輸出 token ÷ ${(rate().durationMs / 1000).toFixed(2)} 秒。含推理 token 與首 token 等待，扣除步驟間的工具執行時間。`}
+                    >
+                      {rate().tokensPerSecond.toLocaleString("en-US", {
+                        maximumSignificantDigits: 3,
+                        useGrouping: false,
+                      })}{" "}
+                      token/s
+                    </small>
+                  )}
+                </Show>
               </header>
               <For
                 each={row.parts.filter(
@@ -118,9 +136,10 @@ export default function Thread(props: {
   project: string
   directory: string
   sessionID: string
-  full: string
   onFile: (path: string, ownerSession: string) => void
-  onRun: (id?: string) => void
+  runMessageID: string
+  onPhase: (phase: string) => void
+  onRun: (id?: string, messageID?: string) => void
   onState: (value: string) => void
   onChange: () => void
 }) {
@@ -130,11 +149,31 @@ export default function Thread(props: {
     status: {} as Record<string, SessionStatus>,
     details: {} as Record<string, SessionMessagesResponse>,
     expanded: "",
-    pending: 0,
+    permissions: [] as PermissionRequest[],
+    questions: [] as QuestionRequest[],
+    decisionOwners: {} as Record<string, string>,
     error: "",
     initial: true,
     more: false,
     limit: 36,
+  })
+  createEffect(() => {
+    const last = s.rows.findLast((row) => row.info.role === "assistant" && row.info.parentID === props.runMessageID)
+    const waiting = s.permissions.length || s.questions.length
+    const part = last?.parts.findLast(
+      (p) =>
+        p.type === "tool" ||
+        p.type === "reasoning" ||
+        (p.type === "text" && !p.ignored && !p.synthetic && !!p.text.trim()),
+    )
+    const phase = waiting
+      ? "等待你的回覆"
+      : part?.type === "tool" && (part.state.status === "running" || part.state.status === "pending")
+        ? "正在執行工具"
+        : part?.type === "text"
+          ? "正在回覆"
+          : "LLM 正在思考"
+    props.onPhase(phase)
   })
   const recordedWorkers = createMemo(() => {
     const records = new Map<string, { model: string; status: string }>()
@@ -195,11 +234,36 @@ export default function Thread(props: {
       if (!abort.signal.aborted) set("error", failure(err))
     }
   }
+  const loadingOwners = new Set<string>()
+  async function loadDecisionOwner(id: string) {
+    if (
+      id === props.sessionID ||
+      s.decisionOwners[id] ||
+      s.children.some((child) => child.id === id) ||
+      loadingOwners.has(id)
+    )
+      return
+    loadingOwners.add(id)
+    try {
+      const client = await props.api.client()
+      const { data } = await client.session.get({ sessionID: id }, { throwOnError: true, signal: abort.signal })
+      if (!abort.signal.aborted) set("decisionOwners", id, data.title)
+    } catch {
+      // Show the session ID when a worker title is unavailable.
+    } finally {
+      loadingOwners.delete(id)
+    }
+  }
+  let snapshotGeneration = 0
   async function readState() {
+    const generation = ++snapshotGeneration
     const snapshot = await runtime.snapshot({ sessionID: props.sessionID })
-    if (abort.signal.aborted) return snapshot.latestSequence
+    if (abort.signal.aborted || generation !== snapshotGeneration) return snapshot.latestSequence
     const last = [...snapshot.runs].sort((a, b) => b.acceptedAt - a.acceptedAt)[0]
-    props.onRun(last && ["accepted", "running"].includes(last.state) ? last.runID : undefined)
+    props.onRun(
+      last && ["accepted", "running"].includes(last.state) ? last.runID : undefined,
+      last && ["accepted", "running"].includes(last.state) ? last.messageID : undefined,
+    )
     props.onState(
       !last
         ? "就緒"
@@ -213,7 +277,9 @@ export default function Thread(props: {
           }[last.state],
     )
     if (last?.error && (last.state === "failed" || last.state === "interrupted")) set("error", last.error.message)
-    set("pending", snapshot.permissions.length + snapshot.questions.length)
+    set("permissions", reconcile(snapshot.permissions))
+    set("questions", reconcile(snapshot.questions))
+    for (const request of [...snapshot.permissions, ...snapshot.questions]) void loadDecisionOwner(request.sessionID)
     return snapshot.latestSequence
   }
   async function baseline() {
@@ -447,11 +513,17 @@ export default function Thread(props: {
           </For>
         </section>
       </Show>
-      <Show when={s.pending}>
-        <a class="lite-warning" href={props.full}>
-          有 {s.pending} 項權限或問題待處理。前往完整工作區 →
-        </a>
-      </Show>
+      <PendingDecisions
+        permissions={s.permissions}
+        questions={s.questions}
+        owner={(id) =>
+          id === props.sessionID
+            ? "主對話"
+            : "子任務 · " + (s.children.find((c) => c.id === id)?.title ?? s.decisionOwners[id] ?? id)
+        }
+        decide={(input) => runtime.decide(input)}
+        refresh={readState}
+      />
     </div>
   )
 }

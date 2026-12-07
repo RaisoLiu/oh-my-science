@@ -7,7 +7,7 @@ import { Instance } from "../../project/instance"
 import { Storage } from "../../storage/storage"
 import { Session } from ".."
 import { MessageV2 } from "../message-v2"
-import type { ForeignAttachment, ForeignConversation, ForeignPart, ForeignSource, ForeignTurn } from "./types"
+import type { ForeignAttachment, ForeignEntry, ForeignPart, ForeignSource, ForeignTurn } from "./types"
 import { isCompaction } from "./types"
 
 export namespace ForeignConvert {
@@ -19,9 +19,15 @@ export namespace ForeignConvert {
     keptUserMessages: string[]
   }
 
-  const PROVIDER: Record<ForeignSource, string> = { claude: "claude-code", codex: "codex" }
+  type TranscriptSource = ForeignSource | "claude-science"
+  const PROVIDER: Record<TranscriptSource, string> = {
+    claude: "claude-code",
+    codex: "codex",
+    "claude-science": "claude-science",
+  }
 
-  const TOOLS: Record<ForeignSource, Record<string, string>> = {
+  const TOOLS: Record<TranscriptSource, Record<string, string>> = {
+    "claude-science": {},
     claude: {
       Bash: "bash",
       Read: "read",
@@ -41,7 +47,7 @@ export namespace ForeignConvert {
     },
   }
 
-  export function toolName(source: ForeignSource, name: string): string {
+  export function toolName(source: TranscriptSource, name: string): string {
     const mapped = TOOLS[source][name]
     if (mapped) return mapped
     const clean = name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64)
@@ -51,7 +57,7 @@ export namespace ForeignConvert {
   const camel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
 
   /** Reshape a source tool's input to the OpenScience tool's parameter names, for display. */
-  function toolInput(source: ForeignSource, tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  function toolInput(source: TranscriptSource, tool: string, input: Record<string, unknown>): Record<string, unknown> {
     if (tool === "todowrite") {
       const items = Array.isArray(input.todos) ? input.todos : Array.isArray(input.plan) ? input.plan : []
       return {
@@ -103,7 +109,7 @@ export namespace ForeignConvert {
 
   export async function write(input: {
     sessionID: string
-    conversation: ForeignConversation
+    conversation: { info: { source: TranscriptSource }; entries: ForeignEntry[] }
     from?: number
     cwd: string
     root: string

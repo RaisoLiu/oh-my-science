@@ -1,0 +1,91 @@
+.lite-literature {
+  display: grid;
+  gap: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lite-literature form,
+.lite-literature article,
+.lit-reference {
+  display: grid;
+  gap: 9px;
+}
+.lite-literature label {
+  display: grid;
+  gap: 5px;
+}
+.lite-literature input[type="search"],
+.lite-literature textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
+  color: inherit;
+  border: 1px solid #afc5b9;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+.lite-literature textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+.lite-literature fieldset {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 8px;
+}
+.lit-tabs,
+.lit-actions,
+.lit-sources {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lit-sources label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.84rem;
+}
+.lite-literature button {
+  width: fit-content;
+  border: 1px solid #aec5b7;
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.lite-literature button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lit-tabs [aria-pressed="true"] {
+  background: #d9ebe2;
+  color: #183d30;
+}
+.lite-literature article {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0;
+}
+.lite-literature a {
+  color: var(--green);
+  font-weight: 600;
+}
+.lite-literature small,
+.lit-provenance,
+.lit-reports {
+  font-size: 0.82rem;
+}
+.lite-literature p,
+.lite-literature h3,
+.lit-reports {
+  margin: 0;
+}
+.lite-literature details summary {
+  cursor: pointer;
+}
+.lite-literature [role="alert"] {
+  color: #8e3b34;
+}

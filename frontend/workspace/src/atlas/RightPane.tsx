@@ -27,7 +27,7 @@ import { useSDK } from "@/context/sdk"
 import { FileIcon } from "@synsci/ui/file-icon"
 import { StoredArtifactView } from "@/artifacts/StoredArtifactView"
 import { confirmDialog } from "@/atlas/dialogs"
-import { discardFileDraft } from "@/atlas/file-drafts"
+import { discardFileDraft, hasFileDraft } from "@/atlas/file-drafts"
 import { AtomLoader } from "@synsci/ui/atom-loader"
 import { PaneResizer } from "@/atlas/PaneResizer"
 import {
@@ -231,6 +231,7 @@ export function RightPane(
     project?: string
     session?: string
     route?: string
+    embedded?: boolean
   } = {},
 ): JSX.Element {
   const sdk = useSDK()
@@ -292,7 +293,14 @@ export function RightPane(
     context() === "files" && uiStore.activeWorkTab() === tab.id
   const markDirty = (id: string, dirty: boolean) =>
     setDirtyFiles((items) => (dirty ? [...new Set([...items, id])] : items.filter((item) => item !== id)))
-  const openDirty = () => dirtyFiles().filter((id) => fileTabs().some((tab) => tab.id === id))
+  const openDirty = () =>
+    fileTabs()
+      .filter(
+        ({ id, file }) =>
+          dirtyFiles().includes(id) || hasFileDraft(file.directory, file.path, file.scope, file.sessionID, sdk.url),
+      )
+      .map((tab) => tab.id)
+  const mountedFiles = () => (props.embedded ? fileTabs().filter(visibleFile) : fileTabs())
   const closeWorkTab = async (id?: string) => {
     const owner = fileOwner()
     const target = uiStore.workTabs().find((tab) => tab.id === (id ?? uiStore.activeWorkTab()))
@@ -410,26 +418,28 @@ export function RightPane(
     <RightPaneGate>
       <RightPaneFrame
         id={paneID}
-        modal={uiStore.rightPaneOpen() && (narrow() || expanded())}
-        mobile={uiStore.rightPaneOpen() && narrow()}
-        stacked={false}
+        modal={!props.embedded && uiStore.rightPaneOpen() && (narrow() || expanded())}
+        mobile={!props.embedded && uiStore.rightPaneOpen() && narrow()}
+        stacked={Boolean(props.embedded)}
         expanded={expanded()}
         width={paneWidth()}
         onClose={() => (expanded() ? setExpanded(false) : void closePane())}
         onPane={observePane}
       >
         <>
-          <PaneResizer
-            owner={key()}
-            controls={paneID}
-            disabled={narrow() || expanded() || !uiStore.rightPaneOpen()}
-            width={paneWidth()}
-            preferredWidth={width()}
-            max={limit()}
-            onResize={setWidth}
-            onCommit={(next) => savePaneWidth(key(), next)}
-            onReset={splitEvenly}
-          />
+          <Show when={!props.embedded}>
+            <PaneResizer
+              owner={key()}
+              controls={paneID}
+              disabled={narrow() || expanded() || !uiStore.rightPaneOpen()}
+              width={paneWidth()}
+              preferredWidth={width()}
+              max={limit()}
+              onResize={setWidth}
+              onCommit={(next) => savePaneWidth(key(), next)}
+              onReset={splitEvenly}
+            />
+          </Show>
           <div class="research-inspector__header">
             <Show
               when={uiStore.workTabs().length > 0}
@@ -447,7 +457,7 @@ export function RightPane(
                 onReorder={uiStore.moveWorkTab}
               />
             </Show>
-            <div class="research-inspector__controls">
+            <div class="research-inspector__controls" hidden={props.embedded}>
               <Show when={!narrow() && !expanded()}>
                 <DropdownMenu placement="bottom-end">
                   <DropdownMenu.Trigger
@@ -509,7 +519,7 @@ export function RightPane(
             </div>
           </div>
           <Suspense fallback={<InspectorLoading label={labels[context()]} />}>
-            <For each={fileTabs()}>
+            <For each={mountedFiles()}>
               {(tab) => (
                 <div
                   aria-hidden={visibleFile(tab) ? undefined : "true"}
@@ -551,7 +561,7 @@ export function RightPane(
                 </div>
               )}
             </For>
-            <Show when={seen()}>
+            <Show when={props.embedded ? browser() : seen()}>
               <div
                 data-component="files-context"
                 aria-hidden={browser() ? undefined : "true"}
@@ -566,7 +576,7 @@ export function RightPane(
                 <FilesPane />
               </div>
             </Show>
-            <Show when={terminalSeen()}>
+            <Show when={props.embedded ? terminalVisible() : terminalSeen()}>
               <div
                 data-component="terminal-context"
                 aria-hidden={terminalVisible() ? undefined : "true"}

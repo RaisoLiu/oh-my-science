@@ -19,6 +19,8 @@ interface CommandPaletteProps {
   onClose: () => void
   directory?: string
   projectID?: string
+  onSession?: (id: string, messageID?: string) => void
+  onFile?: (directory: string, path: string) => void
 }
 
 interface Cmd {
@@ -174,6 +176,16 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
     }))
   })
 
+  const openSession = (segment: string, id: string, messageID?: string) => {
+    if (props.onSession) return props.onSession(id, messageID)
+    navigate(projectPathname(segment, id))
+    if (messageID) reveal(messageID)
+  }
+  const openFile = (directory: string, path: string) => {
+    if (props.onFile) return props.onFile(directory, path)
+    uiStore.openFile(directory, path)
+  }
+
   const recent = createMemo<Cmd[]>(() => {
     const scope = active()
     if (!scope) return []
@@ -188,7 +200,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
         hint: "Recent project session",
         icon: IconMessageSquare,
         category: "Recent sessions",
-        run: () => navigate(projectPathname(scope.segment, session.id)),
+        run: () => openSession(scope.segment, session.id),
       }))
   })
 
@@ -207,7 +219,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
         hint: "Project session",
         icon: IconMessageSquare,
         category: "Sessions",
-        run: () => navigate(projectPathname(scope.segment, s.id)),
+        run: () => openSession(scope.segment, s.id),
       })
     })
     data.messages.forEach((m) => {
@@ -217,10 +229,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
         hint: `${sentenceCase(m.role)} message · ${titles.get(m.sessionID) ?? m.sessionID}`,
         icon: IconSearch,
         category: "Messages",
-        run: () => {
-          navigate(projectPathname(scope.segment, m.sessionID))
-          reveal(m.messageID)
-        },
+        run: () => openSession(scope.segment, m.sessionID, m.messageID),
       })
     })
     data.files.forEach((f) => {
@@ -230,7 +239,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
         hint: f.snippet ? `${f.path} · ${f.snippet}` : f.path,
         icon: IconFile,
         category: "Files",
-        run: () => uiStore.openFile(scope.directory, f.path),
+        run: () => openFile(scope.directory, f.path),
       })
     })
     data.artifacts.forEach((a) => {
@@ -240,7 +249,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
         hint: `${sentenceCase(a.kind)} · ${a.path}`,
         icon: IconFile,
         category: "Artifacts",
-        run: () => uiStore.openFile(scope.directory, a.path),
+        run: () => openFile(scope.directory, a.path),
       })
     })
     return list

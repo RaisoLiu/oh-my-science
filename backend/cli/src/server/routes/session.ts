@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
 import { HTTPException } from "hono/http-exception"
 import { stream } from "hono/streaming"
 import { describeRoute, validator, resolver } from "hono-openapi"
@@ -27,6 +28,7 @@ import { RuntimeEvents } from "../../runtime/events"
 import { SessionLoopState } from "../../session/loop-state"
 import { SessionReviewRoutes } from "./session-review"
 import { SubagentRoutes } from "./subagents"
+import { ScienceImport } from "../../session/science-import"
 import { ForeignImport } from "../../session/foreign/import"
 
 const log = Log.create({ service: "server" })
@@ -35,6 +37,64 @@ export const SessionRoutes = lazy(() =>
   new Hono()
     .route("/:sessionID/github", GitHubPublicationRoutes())
     .route("/:sessionID/subagents", SubagentRoutes())
+    .post(
+      "/import/claude-science",
+      bodyLimit({ maxSize: ScienceImport.uploadLimit + 1024 * 1024 }),
+      describeRoute({
+        summary: "Copy a Claude Science chat and its downloaded files into an isolated session",
+        operationId: "session.importClaudeScience",
+        requestBody: {
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                properties: {
+                  transcript: { type: "string", format: "binary" },
+                  archive: { type: "string", format: "binary" },
+                  files: { type: "array", items: { type: "string", format: "binary" } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Imported session and copy counts",
+            content: { "application/json": { schema: resolver(ScienceImport.Result) } },
+          },
+          400: {
+            description: "Invalid selected export",
+            content: { "application/json": { schema: resolver(z.object({ message: z.string() })) } },
+          },
+          413: { description: "Upload exceeds the size limit" },
+        },
+      }),
+      async (c) => {
+        if (!c.req.header("x-openscience-project")) return c.json({ message: "請選擇目的專案。" }, 400)
+        const form = await c.req.formData().catch(() => undefined)
+        if (
+          !form ||
+          [...form.keys()].some((field) => !["transcript", "archive", "files"].includes(field)) ||
+          [...form.values()].some((value) => typeof value === "string") ||
+          form.getAll("transcript").length > 1 ||
+          form.getAll("archive").length > 1
+        )
+          return c.json({ message: "請使用單一對話 JSON、單一產物 ZIP 或個別檔案。" }, 400)
+        const files = (name: string) => form.getAll(name).filter((value): value is File => typeof value !== "string")
+        try {
+          return c.json(
+            await ScienceImport.run({
+              transcript: files("transcript")[0],
+              archive: files("archive")[0],
+              files: files("files"),
+            }),
+          )
+        } catch (error) {
+          if (error instanceof ScienceImport.InputError) return c.json({ message: error.message }, 400)
+          throw error
+        }
+      },
+    )
     .post(
       "/import/project",
       describeRoute({
@@ -142,6 +202,7 @@ export const SessionRoutes = lazy(() =>
         z.object({
           directory: z.string().optional().meta({ description: "Filter sessions by project directory" }),
           roots: z.coerce.boolean().optional().meta({ description: "Only return root sessions (no parentID)" }),
+          archive: z.enum(["active", "archived"]).optional().meta({ description: "Filter sessions by archive state" }),
           start: z.coerce
             .number()
             .optional()
@@ -157,6 +218,7 @@ export const SessionRoutes = lazy(() =>
         for await (const session of Session.list()) {
           if (query.directory !== undefined && session.directory !== query.directory) continue
           if (query.roots && session.parentID) continue
+          if (query.archive && Boolean(session.time.archived) !== (query.archive === "archived")) continue
           if (query.start !== undefined && session.time.updated < query.start) continue
           if (term !== undefined && !session.title.toLowerCase().includes(term)) continue
           if (query.limit !== undefined && sessions.length >= query.limit) break

@@ -22,6 +22,19 @@ describe("web asset content security policy", () => {
     expect(directive(policy, "connect-src")).toBe("connect-src 'self'")
   })
 
+  test("only the data import worker can read cloud objects", () => {
+    const worker = webAssetContentSecurityPolicy("/assets/dataset-reader.worker-example.js")
+    expect(directive(worker, "connect-src")).toContain("https://storage.googleapis.com")
+    expect(directive(worker, "script-src")).toBe("script-src 'self'")
+    for (const path of [
+      "/lite",
+      "/assets/dataset-reader.worker-example.js.map",
+      "/other/dataset-reader.worker-example.js",
+    ]) {
+      expect(directive(webAssetContentSecurityPolicy(path), "connect-src")).toBe("connect-src 'self' data:")
+    }
+  })
+
   test("does not relax lookalike asset paths", () => {
     const appPolicy = webAssetContentSecurityPolicy("/index.html")
     expect(webAssetContentSecurityPolicy("/assets/rdkit.worker-abc.js.map")).toBe(appPolicy)

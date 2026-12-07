@@ -847,7 +847,7 @@ export namespace File {
     return await PublicationReview.finalize(id, input, scope)
   }
 
-  export async function write(file: string, content: string, options?: WriteOptions): Promise<Content> {
+  export async function write(file: string, content: string | Uint8Array, options?: WriteOptions): Promise<Content> {
     using _ = log.time("write", { file })
     const mutate = async (full: string) => {
       const conflict = () =>
@@ -865,7 +865,10 @@ export namespace File {
         if (options?.expectedRevision !== undefined && error instanceof SafeFileIO.LimitError) throw conflict()
         throw error
       })
-      if (options?.expectedRevision !== undefined && (!approved || revision(approved) !== options.expectedRevision)) {
+      if (
+        options?.expectedRevision !== undefined &&
+        (approved ? revision(approved) : "absent") !== options.expectedRevision
+      ) {
         throw conflict()
       }
       const changed = !approved?.bytes.equals(Buffer.from(content))

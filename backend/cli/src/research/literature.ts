@@ -1,10 +1,11 @@
 import path from "path"
+import type { LiteratureResult, Paper } from "@synsci/util/literature-library"
 import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import { getJSON, HttpStatusError } from "@/science/connectors/http"
 import { arxiv } from "@/science/connectors/literature/arxiv"
 import { politeParams } from "@/science/connectors/literature/openalex"
-import { fromInverted } from "@/science/connectors/literature/shared"
+import { fromInverted, stripTags } from "@/science/connectors/literature/shared"
 import { connectorRegistry } from "@/science/connectors/plugin"
 import type { ConnectorHit } from "@/science/connectors"
 import { classifyError } from "@/science/connectors/fetch-outcome"
@@ -21,41 +22,9 @@ import { classifyError } from "@/science/connectors/fetch-outcome"
  * from a PDF with `pdftotext`, cached next to the file.
  */
 export namespace Literature {
-  export interface Candidate {
-    title: string
-    authors: string[]
-    year?: number
-    date?: string
-    venue?: string
-    doi?: string
-    arxiv?: string
-    url?: string
-    /** A direct full-text URL when one is known (open access PDF or arXiv). */
-    pdf?: string
-    /** Every open full-text location known, most reliable first: arXiv, then
-     * the publisher and repository copies OpenAlex lists. A host that refuses
-     * the download (bot protection behind an open-access flag is common) is
-     * not the last word while another copy exists. */
-    pdfs?: string[]
-    abstract?: string
-    citedBy?: number
-    sources: string[]
-    score: number
-  }
-
-  export interface SourceReport {
-    source: string
-    count: number
-    /** Set when the source failed; `count` is then 0 and the search continues without it. */
-    error?: string
-    via?: string
-  }
-
-  export interface SearchResult {
-    query: string
-    candidates: Candidate[]
-    sources: SourceReport[]
-  }
+  export type Candidate = Paper
+  export type SourceReport = LiteratureResult["sources"][number]
+  export type SearchResult = LiteratureResult
 
   export interface SearchOptions {
     limit?: number
@@ -180,22 +149,61 @@ export namespace Literature {
   function fromHit(hit: ConnectorHit, source: string): Candidate {
     const extra = (hit.extra ?? {}) as Record<string, unknown>
     const str = (value: unknown) => (typeof value === "string" ? value : undefined)
-    const authors = Array.isArray(extra.authors) ? extra.authors.filter((a): a is string => typeof a === "string") : []
-    const arxivId = source === "arxiv" ? (normalizeArxiv(hit.id) ?? normalizeArxiv(hit.url)) : normalizeArxiv(hit.url)
-    const doi = normalizeDOI(str(extra.doi)) ?? normalizeDOI(hit.id) ?? normalizeDOI(hit.url)
-    const date = str(extra.published) ?? str(extra.publication_date) ?? str(extra.date)
-    const year = date?.match(/^\d{4}/)?.[0]
+    const object = (v: unknown): Record<string, unknown> =>
+      v && typeof v === "object" ? (v as Record<string, unknown>) : {}
+    const people = extra.authors ?? extra.author ?? extra.authorString
+    const authors = Array.isArray(people)
+      ? people
+          .map((person) => {
+            if (typeof person === "string") return person
+            const p = object(person)
+            return str(p.name) ?? [str(p.given), str(p.family)].filter(Boolean).join(" ")
+          })
+          .filter(Boolean)
+      : typeof people === "string"
+        ? people
+            .split(";")
+            .map((p) => p.trim())
+            .filter(Boolean)
+        : []
+    const external = object(extra.externalIds)
+    const arxivId =
+      source === "arxiv"
+        ? (normalizeArxiv(hit.id) ?? normalizeArxiv(hit.url))
+        : normalizeArxiv(str(external.ArXiv) ?? hit.url)
+    const doi =
+      normalizeDOI(str(extra.doi) ?? str(extra.DOI) ?? str(external.DOI)) ??
+      normalizeDOI(hit.id) ??
+      normalizeDOI(hit.url)
+    const date = str(extra.published) ?? str(extra.publication_date) ?? str(extra.date) ?? str(extra.pubdate)
+    const issued = object(extra.issued)["date-parts"]
+    const year = Number(
+      date?.match(/^\d{4}/)?.[0] ??
+        extra.year ??
+        extra.pubYear ??
+        (Array.isArray(issued) && Array.isArray(issued[0]) ? issued[0][0] : undefined),
+    )
+    const journal = object(object(extra.journalInfo).journal)
+    const venue =
+      str(extra.venue) ??
+      str(extra.journal) ??
+      str(journal.title) ??
+      str(extra.journalTitle) ??
+      str(extra.fulljournalname) ??
+      (Array.isArray(extra["container-title"]) ? str(extra["container-title"][0]) : undefined) ??
+      str(extra.primaryCategory)
     return {
       title: hit.title,
       authors,
-      year: year ? Number(year) : undefined,
+      year: Number.isInteger(year) && year > 0 ? year : undefined,
       date: date?.slice(0, 10),
-      venue: str(extra.primaryCategory) ?? str(extra.venue) ?? str(extra.journal),
+      venue,
       doi,
       arxiv: arxivId,
       url: hit.url,
       pdf: str(extra.pdf) ?? (arxivId ? `https://arxiv.org/pdf/${arxivId}` : undefined),
-      abstract: hit.summary,
+      // Connector summaries may contain only a citation when the abstract is unavailable.
+      abstract: stripTags(str(extra.abstract) ?? str(extra.abstractText) ?? str(extra.summary)),
       sources: [source],
       score: 0,
     }

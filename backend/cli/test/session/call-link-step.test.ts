@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
-import { stepCountIs, streamText, tool } from "ai"
+import { stepCountIs, streamText, tool, wrapLanguageModel } from "ai"
 import z from "zod"
 import { CallLink } from "../../src/provider/call-link"
+import { providerTimings } from "../../src/session/provider-timing"
 import { Provider } from "../../src/provider/provider"
 
 function chunk(id: string, delta: Record<string, unknown>, finish: string | null) {
@@ -100,4 +101,59 @@ test("each step reads the call and hold of its own response, even when the next 
   }))
   expect(finished).toEqual(expected)
   expect(onStep).toEqual(expected)
+})
+
+test("model rates finish before a tool settles in a real two-step SDK stream", async () => {
+  let now = 0
+  let responses = 0
+  let providerFinishes = 0
+  const timings = providerTimings(() => {
+    providerFinishes++
+    return now
+  })
+  const provider = createOpenRouter({
+    apiKey: "test-local-only",
+    fetch: Object.assign(
+      async () => {
+        responses++
+        now += responses === 1 ? 25 : 75
+        return new Response(responses === 1 ? toolStep("chatcmpl-one") : textStep("chatcmpl-two"), {
+          headers: { "content-type": "text/event-stream" },
+        })
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  })
+  const result = streamText({
+    model: wrapLanguageModel({
+      model: provider.chat("test"),
+      middleware: {
+        async wrapStream({ doStream }) {
+          const started = now
+          const response = await doStream()
+          return { ...response, stream: timings.observe(response.stream, started) }
+        },
+      },
+    }),
+    prompt: "Use lookup, then answer.",
+    tools: {
+      lookup: tool({
+        inputSchema: z.object({}),
+        execute: async () => {
+          await until(() => providerFinishes === 1, 1000)
+          expect(providerFinishes).toBe(1)
+          now += 10_000
+          return "ok"
+        },
+      }),
+    },
+    stopWhen: stepCountIs(2),
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(5000),
+  })
+  const finished: (number | undefined)[] = []
+  for await (const chunk of result.fullStream) {
+    if (chunk.type === "finish-step") finished.push(timings.take())
+  }
+  expect(finished).toEqual([25, 75])
 })

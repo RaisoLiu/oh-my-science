@@ -1,6 +1,8 @@
 import {
   Component,
+  type ParentComponent,
   For,
+  Show,
   batch,
   createEffect,
   createMemo,
@@ -1682,14 +1684,20 @@ const SettingsAccountFooter: Component<{ version?: string; onOpen: () => void }>
   )
 }
 
-export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?: HTMLElement }> = (props) => {
+export const DialogSettings: Component<{
+  initial?: SettingsPanelId
+  anchor?: string
+  returnFocus?: HTMLElement
+  inline?: boolean
+}> = (props) => {
   const language = useLanguage()
   const platform = usePlatform()
   const dialog = useDialog()
   const initial = findPanel(props.initial ?? DEFAULT_PANEL)
 
   // Browser-style history so back/forward chevrons are real navigation.
-  const [history, setHistory] = createSignal<SettingsDestination[]>([{ id: initial.id }])
+  const first: SettingsDestination = { id: initial.id, anchor: props.anchor }
+  const [history, setHistory] = createSignal<SettingsDestination[]>([first])
   const [cursor, setCursor] = createSignal(0)
   // Keep the active panel plus the two most recent destinations. Retaining
   // every panel forever leaves large catalogs, subscriptions, and resources
@@ -1700,7 +1708,7 @@ export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?
   const [pending, setPending] = createSignal<SettingsPanelId>()
   const [expanded, setExpanded] = createSignal(false)
   const [navOpen, setNavOpen] = createSignal(false)
-  const [focusTarget, setFocusTarget] = createSignal<SettingsDestination>()
+  const [focusTarget, setFocusTarget] = createSignal<SettingsDestination | undefined>(props.anchor ? first : undefined)
   let viewport: HTMLDivElement | undefined
   let nav: HTMLElement | undefined
   let navSections: HTMLDivElement | undefined
@@ -1822,9 +1830,12 @@ export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?
   const back = () => canBack() && moveHistory(cursor() - 1)
   const forward = () => canForward() && moveHistory(cursor() + 1)
 
-  return (
-    <>
-      <style>{SETTINGS_STYLES}</style>
+  const Frame: ParentComponent = (frame) =>
+    props.inline ? (
+      <section class="settings-dialog" aria-label={language.t("settings.shell.title")} style={{ height: "100%" }}>
+        {frame.children}
+      </section>
+    ) : (
       <Dialog
         title={language.t("settings.shell.title")}
         action={<span aria-hidden="true" />}
@@ -1833,6 +1844,14 @@ export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?
         class="settings-dialog"
         classList={{ "settings-expanded": expanded() }}
       >
+        {frame.children}
+      </Dialog>
+    )
+
+  return (
+    <>
+      <style>{SETTINGS_STYLES}</style>
+      <Frame>
         <div class="settings-layout">
           {/* ── Left rail ── */}
           <nav
@@ -1917,18 +1936,20 @@ export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?
                 <span>{language.t(`settings.shell.panel.${current().id}`)}</span>
               </div>
               <div class="flex items-center gap-1 flex-shrink-0">
-                <IconButton
-                  icon={expanded() ? "collapse" : "expand"}
-                  variant="ghost"
-                  onClick={() => setExpanded((v) => !v)}
-                  aria-label={language.t(expanded() ? "settings.shell.collapse" : "settings.shell.expand")}
-                />
-                <IconButton
-                  icon="close"
-                  variant="ghost"
-                  onClick={() => dialog.close()}
-                  aria-label={language.t("common.close")}
-                />
+                <Show when={!props.inline}>
+                  <IconButton
+                    icon={expanded() ? "collapse" : "expand"}
+                    variant="ghost"
+                    onClick={() => setExpanded((v) => !v)}
+                    aria-label={language.t(expanded() ? "settings.shell.collapse" : "settings.shell.expand")}
+                  />
+                  <IconButton
+                    icon="close"
+                    variant="ghost"
+                    onClick={() => dialog.close()}
+                    aria-label={language.t("common.close")}
+                  />
+                </Show>
               </div>
             </header>
 
@@ -1940,7 +1961,7 @@ export const DialogSettings: Component<{ initial?: SettingsPanelId; returnFocus?
             </div>
           </div>
         </div>
-      </Dialog>
+      </Frame>
     </>
   )
 }

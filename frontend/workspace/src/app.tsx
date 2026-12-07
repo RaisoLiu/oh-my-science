@@ -1,26 +1,15 @@
+import { WorkspaceProviders } from "@/context/workspace-providers"
+export { AppBaseProviders } from "@/context/workspace-providers"
 import "@/index.css"
-import { ErrorBoundary, Show, Suspense, onCleanup, onMount, type ParentProps } from "solid-js"
+import { Show, Suspense, onCleanup, onMount, type ParentProps } from "solid-js"
 import { A, Router, Route, Navigate, type RouteSectionProps } from "@solidjs/router"
-import { MetaProvider } from "@solidjs/meta"
-import { I18nProvider } from "@synsci/ui/context"
-import { ThemeProvider } from "@synsci/ui/theme"
 import { GlobalSyncProvider } from "@/context/global-sync"
-import { PermissionProvider } from "@/context/permission"
-import { LayoutProvider } from "@/context/layout"
 import { GlobalSDKProvider } from "@/context/global-sdk"
 import { normalizeServerUrl, ServerProvider, useServer } from "@/context/server"
-import { SettingsProvider } from "@/context/settings"
 import { CommentsProvider } from "@/context/comments"
-import { NotificationProvider } from "@/context/notification"
-import { ModelsProvider } from "@/context/models"
-import { DialogProvider } from "@synsci/ui/context/dialog"
-import { CommandProvider } from "@/context/command"
-import { LanguageProvider, useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
-import { HighlightsProvider } from "@/context/highlights"
 import Layout from "@/pages/layout"
 import DirectoryLayout from "@/pages/directory-layout"
-import { ErrorPage } from "./pages/error"
 import { resolveDefaultServerUrl } from "@/config/server-url"
 import { LoadingScreen } from "@synsci/ui/atom-loader"
 import { DesktopOnboarding } from "@/atlas/DesktopOnboarding"
@@ -41,32 +30,11 @@ const NotFound = () => (
   </main>
 )
 
-function UiI18nBridge(props: ParentProps) {
-  const language = useLanguage()
-  return <I18nProvider value={{ locale: language.locale, t: language.t }}>{props.children}</I18nProvider>
-}
-
 declare global {
   interface Window {
     __OPENSCIENCE__?: { updaterEnabled?: boolean; deepLinks?: string[] }
     __OPENSCIENCE_BASE_URL__?: string
   }
-}
-
-export function AppBaseProviders(props: ParentProps) {
-  return (
-    <MetaProvider>
-      <ThemeProvider defaultTheme="openscience">
-        <LanguageProvider>
-          <UiI18nBridge>
-            <ErrorBoundary fallback={(error) => <ErrorPage error={error} />}>
-              <DialogProvider>{props.children}</DialogProvider>
-            </ErrorBoundary>
-          </UiI18nBridge>
-        </LanguageProvider>
-      </ThemeProvider>
-    </MetaProvider>
-  )
 }
 
 function ServerKey(props: ParentProps) {
@@ -134,22 +102,9 @@ export function AppInterface(props: { defaultUrl?: string }) {
             <GlobalSyncProvider>
               <Router
                 root={(props) => (
-                  <SettingsProvider>
-                    <StartupUpdateCheck />
-                    <PermissionProvider>
-                      <LayoutProvider>
-                        <NotificationProvider>
-                          <ModelsProvider>
-                            <CommandProvider>
-                              <HighlightsProvider>
-                                <Layout>{props.children}</Layout>
-                              </HighlightsProvider>
-                            </CommandProvider>
-                          </ModelsProvider>
-                        </NotificationProvider>
-                      </LayoutProvider>
-                    </PermissionProvider>
-                  </SettingsProvider>
+                  <WorkspaceProviders startup={<StartupUpdateCheck />}>
+                    <Layout>{props.children}</Layout>
+                  </WorkspaceProviders>
                 )}
               >
                 <Route

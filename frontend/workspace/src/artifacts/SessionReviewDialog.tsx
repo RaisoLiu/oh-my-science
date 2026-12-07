@@ -30,7 +30,7 @@ export function SessionReviewAction(props: { id: string; title: string }) {
   )
 }
 
-function SessionReviewDialog(props: { id: string; title: string }) {
+export function SessionReviewDialog(props: { id: string; title: string }) {
   const sdk = useSDK()
   const scope = sdk.scope,
     origin = sdk.url,

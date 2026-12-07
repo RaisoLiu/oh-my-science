@@ -37,6 +37,7 @@ import { SubagentBudget } from "./subagent-budget"
 import { SubagentDispatch } from "./subagent-dispatch"
 import { SubagentInput } from "./subagent-input"
 import { CallLink } from "@/provider/call-link"
+import type { providerTimings } from "./provider-timing"
 
 export namespace LLM {
   const log = Log.create({ service: "llm" })
@@ -64,6 +65,7 @@ export namespace LLM {
     /** Response headers arrived for a provider stream request; the body may
      * still be a keepalive-only prefix, so this is not first output. */
     onResponse?: () => void
+    timings?: ReturnType<typeof providerTimings>
   }
 
   export type StreamOutput = StreamTextResult<ToolSet, unknown>
@@ -475,9 +477,11 @@ export namespace LLM {
             async wrapStream(args) {
               // doStream settles when the response headers arrive, before any
               // body chunk is read: the exact "waiting for first token" edge.
+              const started = performance.now()
               const result = await Provider.withRequestContext(calls.context, () => args.doStream())
               input.onResponse?.()
-              return result
+              if (!input.timings) return result
+              return { ...result, stream: input.timings.observe(result.stream, started) }
             },
           },
         ],

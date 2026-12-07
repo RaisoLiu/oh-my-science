@@ -66,6 +66,16 @@ export function recoverFileDraftState(
   return previous ?? { draft: saved, saved, revision }
 }
 
+export function hasFileDraft(
+  directory: string,
+  path: string,
+  scope?: FileOpenScope,
+  sessionID?: string,
+  server?: string,
+) {
+  return drafts.has(key(directory, path, scope, sessionID, server))
+}
+
 export function discardFileDraft(
   directory: string,
   path: string,

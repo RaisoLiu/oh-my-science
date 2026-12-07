@@ -34,13 +34,20 @@ test("the default browser entry accepts a draft on a clean installation, then cr
   await expect(field).toHaveValue("")
 })
 
-test("the full workspace remains available, including its home, back and forward", async ({ page }) => {
+test("Lite contains its project manager and preserves compatibility with explicitly opened classic links", async ({
+  page,
+}) => {
   await page.route(/\/project(?:\?|$)/, (route) => {
     if (new URL(route.request().url()).pathname === "/project") return route.fulfill({ json: [] })
     return route.continue()
   })
   await page.goto("/")
-  await page.getByRole("link", { name: /完整工作區/ }).click()
+  await expect(page.getByRole("link", { name: /完整工作區/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "專案管理", exact: true }).click()
+  await expect(page.getByRole("textbox", { name: "搜尋專案" })).toBeVisible()
+  await expect(page).toHaveURL(/\/lite/)
+  await page.getByRole("button", { name: "關閉面板" }).click()
+  await page.goto("/?workspace=classic")
   await expect(page).toHaveURL(/\/?\?workspace=classic$/)
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
   await page.reload()

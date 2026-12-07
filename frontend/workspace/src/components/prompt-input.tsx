@@ -128,6 +128,7 @@ type PendingPrompt = {
 const pending = new Map<string, PendingPrompt>()
 
 interface PromptInputProps {
+  lite?: boolean
   class?: string
   ref?: (el: HTMLDivElement) => void
   newSessionWorktree?: string
@@ -2600,6 +2601,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       const ok = await waitForWorktree()
       if (!ok) return
       const request: ComposerPromptInput = {
+        ...(props.lite ? { lite: true } : {}),
         sessionID: session.id,
         agent,
         model,

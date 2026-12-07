@@ -22,6 +22,20 @@ const save = (file: string, sessionID: string, content: string, expectedRevision
     body: JSON.stringify({ path: file, sessionID, content, expectedRevision }),
   })
 
+test("create-only saves preserve an existing research file", async () => {
+  await using tmp = await tmpdir({ git: true })
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      const session = await executionSession()
+      const target = path.join(tmp.path, "RESEARCH_PLAN.md")
+      expect((await save(target, session.id, "original", "absent")).status).toBe(200)
+      expect((await save(target, session.id, "different", "absent")).status).toBe(409)
+      expect(await fs.readFile(target, "utf8")).toBe("original")
+    },
+  })
+})
+
 test("editor revisions reject stale saves without discarding external changes", async () => {
   await using tmp = await tmpdir({ git: true })
   await Instance.provide({

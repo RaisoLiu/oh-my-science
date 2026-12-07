@@ -611,6 +611,7 @@ export type StepFinishPart = {
     provider: string
     model: string
     time: number
+    providerDurationMs?: number
     call?: string
     hold?: string
     providerRequest?: string
@@ -13656,6 +13657,52 @@ export type SessionIncreaseSubagentBudgetResponses = {
 export type SessionIncreaseSubagentBudgetResponse =
   SessionIncreaseSubagentBudgetResponses[keyof SessionIncreaseSubagentBudgetResponses]
 
+export type SessionImportClaudeScienceData = {
+  body?: {
+    transcript?: Blob | File
+    archive?: Blob | File
+    files?: Array<Blob | File>
+  }
+  path?: never
+  query?: {
+    directory?: string
+  }
+  url: "/session/import/claude-science"
+}
+
+export type SessionImportClaudeScienceErrors = {
+  /**
+   * Invalid selected export
+   */
+  400: {
+    message: string
+  }
+  /**
+   * Upload exceeds the size limit
+   */
+  413: unknown
+}
+
+export type SessionImportClaudeScienceError = SessionImportClaudeScienceErrors[keyof SessionImportClaudeScienceErrors]
+
+export type SessionImportClaudeScienceResponses = {
+  /**
+   * Imported session and copy counts
+   */
+  200: {
+    sessionID: string
+    title: string
+    turns: number
+    files: number
+    unconverted: number
+    transcript: boolean
+    reused: boolean
+  }
+}
+
+export type SessionImportClaudeScienceResponse =
+  SessionImportClaudeScienceResponses[keyof SessionImportClaudeScienceResponses]
+
 export type SessionImportProjectData = {
   body?: {
     sources?: Array<"claude" | "codex">
@@ -13796,6 +13843,10 @@ export type SessionListData = {
      * Only return root sessions (no parentID)
      */
     roots?: boolean
+    /**
+     * Filter sessions by archive state
+     */
+    archive?: "active" | "archived"
     /**
      * Filter sessions updated on or after this timestamp (milliseconds since epoch)
      */
@@ -15836,6 +15887,52 @@ export type PermissionRespondResponses = {
 
 export type PermissionRespondResponse = PermissionRespondResponses[keyof PermissionRespondResponses]
 
+export type LiteratureSearchData = {
+  body?: {
+    query: string
+    sources: Array<"crossref" | "openalex" | "arxiv" | "semantic-scholar" | "pubmed" | "europepmc" | "biorxiv">
+    limit?: number
+  }
+  path?: never
+  query?: {
+    directory?: string
+  }
+  url: "/literature/search"
+}
+
+export type LiteratureSearchResponses = {
+  /**
+   * Search results
+   */
+  200: {
+    query: string
+    candidates: Array<{
+      title: string
+      authors: Array<string>
+      year?: number
+      date?: string
+      venue?: string
+      doi?: string
+      arxiv?: string
+      url?: string
+      pdf?: string
+      pdfs?: Array<string>
+      abstract?: string
+      citedBy?: number
+      sources: Array<string>
+      score: number
+    }>
+    sources: Array<{
+      source: string
+      count: number
+      error?: string
+      via?: string
+    }>
+  }
+}
+
+export type LiteratureSearchResponse = LiteratureSearchResponses[keyof LiteratureSearchResponses]
+
 export type ResearchSlackData = {
   body?: never
   path?: never
@@ -17353,8 +17450,9 @@ export type FileWriteData = {
   body?: {
     path: string
     content: string
+    encoding?: "base64"
     sessionID?: string
-    expectedRevision?: string
+    expectedRevision?: string | "absent"
   }
   path?: never
   query?: {
@@ -17365,9 +17463,17 @@ export type FileWriteData = {
 
 export type FileWriteErrors = {
   /**
+   * Invalid encoding or import revision
+   */
+  400: unknown
+  /**
    * The file no longer matches the editor's read revision
    */
   409: unknown
+  /**
+   * Dataset import exceeds 8 MiB
+   */
+  413: unknown
 }
 
 export type FileWriteResponses = {

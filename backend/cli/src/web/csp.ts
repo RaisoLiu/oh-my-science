@@ -10,6 +10,11 @@ const RDKIT_WORKER_CONTENT_SECURITY_POLICY =
 
 const RDKIT_WORKER_ASSET = /^\/assets\/rdkit\.worker-[A-Za-z0-9_-]+\.js$/
 
+const DATASET_WORKER_ASSET = /^\/assets\/dataset-reader\.worker-[A-Za-z0-9_-]+\.js$/
+const DATASET_WORKER_CONTENT_SECURITY_POLICY =
+  "default-src 'none'; script-src 'self'; connect-src https://*.amazonaws.com https://*.amazonaws.com.cn https://storage.googleapis.com https://*.storage.googleapis.com"
+
 export function webAssetContentSecurityPolicy(path: string): string {
+  if (DATASET_WORKER_ASSET.test(path)) return DATASET_WORKER_CONTENT_SECURITY_POLICY
   return RDKIT_WORKER_ASSET.test(path) ? RDKIT_WORKER_CONTENT_SECURITY_POLICY : APP_CONTENT_SECURITY_POLICY
 }

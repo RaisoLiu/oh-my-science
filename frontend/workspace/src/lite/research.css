@@ -1,0 +1,111 @@
+.lite-research {
+  padding: clamp(16px, 3vw, 32px);
+  color: var(--ink);
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.lite-research [hidden] {
+  display: none;
+}
+.lite-research nav,
+.research-heading,
+.research-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.lite-research nav {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 1.4rem;
+}
+.lite-research nav button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.5rem 0.8rem;
+}
+.lite-research nav button[aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 600;
+}
+.research-heading {
+  justify-content: space-between;
+  margin: 1rem 0 0.6rem;
+}
+.research-heading h3 {
+  font-size: 1.22rem;
+}
+.research-heading small,
+.research-actions small {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.lite-research textarea {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  width: 100%;
+  min-height: 235px;
+  padding: 12px;
+  font: 14px/1.65 var(--font-mono);
+  resize: vertical;
+}
+.lite-research button,
+.lite-research select {
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0.3rem 0.7rem;
+  color: var(--ink);
+}
+.research-actions {
+  margin: 8px 0;
+}
+.research-actions button:first-child,
+.research-file-picker > button {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
+.research-file-picker {
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 12px 16px;
+  margin: 1rem 0;
+  min-width: 0;
+}
+.research-files,
+.research-checks {
+  list-style: none;
+  padding: 0;
+}
+.research-files {
+  max-height: 16rem;
+  overflow: auto;
+}
+.research-files li {
+  padding: 3px 0;
+}
+.research-files label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.research-files button {
+  border: 0;
+  padding: 0;
+  color: var(--green);
+}
+.research-checks li {
+  border-top: 1px solid var(--rule);
+  padding: 0.55rem 0;
+}
+.research-checks span {
+  float: right;
+}
+.research-checks p {
+  color: var(--muted);
+  font-size: 13px;
+}

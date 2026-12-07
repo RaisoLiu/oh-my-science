@@ -1,9 +1,15 @@
 import { For, Show, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
+import type { SettingsPanelId } from "@/components/settings/registry"
 import type { ProjectRequest } from "@/utils/openscience-fetch"
 import "./github-panel.css"
 
-type Props = { request: ProjectRequest; directory: string; sessionID?: string }
+type Props = {
+  request: ProjectRequest
+  directory: string
+  sessionID?: string
+  onSettings?: (panel: SettingsPanelId, anchor?: string) => void
+}
 type Status = {
   branch: string
   head: string
@@ -98,6 +104,13 @@ function Panel(props: Props) {
           重新整理
         </button>
       </header>
+      <Show when={props.onSettings}>
+        {(open) => (
+          <button type="button" onClick={() => open()("credentials", "github-app-credential")}>
+            設定 GitHub App 憑證
+          </button>
+        )}
+      </Show>
       <Show when={state.busy}>
         <p role="status">{state.busy}…</p>
       </Show>
@@ -165,8 +178,8 @@ function Panel(props: Props) {
                 建立並切換分支
               </button>
               <p>
-                遠端操作使用完整工作區 Customize → Credentials 中設定的 GitHub App。讀取需 Issues、Checks 權限，推送需
-                Contents 寫入權限，建立 PR 需 Pull requests 寫入權限。
+                遠端操作使用 GitHub App。讀取需 Issues、Checks 權限，推送需 Contents 寫入權限，建立 PR 需 Pull requests
+                寫入權限。
               </p>
             </details>
             <section>

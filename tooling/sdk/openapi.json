@@ -32107,6 +32107,118 @@
         ]
       }
     },
+    "/session/import/claude-science": {
+      "post": {
+        "operationId": "session.importClaudeScience",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "directory",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "summary": "Copy a Claude Science chat and its downloaded files into an isolated session",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transcript": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "archive": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Imported session and copy counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionID": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "turns": {
+                      "type": "number"
+                    },
+                    "files": {
+                      "type": "number"
+                    },
+                    "unconverted": {
+                      "type": "number"
+                    },
+                    "transcript": {
+                      "type": "boolean"
+                    },
+                    "reused": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "sessionID",
+                    "title",
+                    "turns",
+                    "files",
+                    "unconverted",
+                    "transcript",
+                    "reused"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid selected export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload exceeds the size limit"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "js",
+            "source": "import { createOpenScienceClient } from \"@synsci/sdk\"\n\nconst client = createOpenScienceClient()\nawait client.session.importClaudeScience({\n  ...\n})"
+          }
+        ]
+      }
+    },
     "/session/import/project": {
       "post": {
         "operationId": "session.importProject",
@@ -32416,6 +32528,18 @@
               "type": "boolean"
             },
             "description": "Only return root sessions (no parentID)"
+          },
+          {
+            "in": "query",
+            "name": "archive",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived"
+              ]
+            },
+            "description": "Filter sessions by archive state"
           },
           {
             "in": "query",
@@ -38788,6 +38912,181 @@
         ]
       }
     },
+    "/literature/search": {
+      "post": {
+        "operationId": "literature.search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "directory",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "summary": "Discover papers with deduplicated identifiers and per-database provenance",
+        "responses": {
+          "200": {
+            "description": "Search results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "authors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "year": {
+                            "type": "number"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "venue": {
+                            "type": "string"
+                          },
+                          "doi": {
+                            "type": "string"
+                          },
+                          "arxiv": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "pdf": {
+                            "type": "string"
+                          },
+                          "pdfs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "abstract": {
+                            "type": "string"
+                          },
+                          "citedBy": {
+                            "type": "number"
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "score": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "authors",
+                          "sources",
+                          "score"
+                        ]
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "number"
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "via": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "count"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "query",
+                    "candidates",
+                    "sources"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "sources": {
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "crossref",
+                        "openalex",
+                        "arxiv",
+                        "semantic-scholar",
+                        "pubmed",
+                        "europepmc",
+                        "biorxiv"
+                      ]
+                    }
+                  },
+                  "limit": {
+                    "default": 12,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 25
+                  }
+                },
+                "required": [
+                  "query",
+                  "sources"
+                ]
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "js",
+            "source": "import { createOpenScienceClient } from \"@synsci/sdk\"\n\nconst client = createOpenScienceClient()\nawait client.literature.search({\n  ...\n})"
+          }
+        ]
+      }
+    },
     "/research/slack": {
       "get": {
         "operationId": "research.slack",
@@ -42129,8 +42428,14 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid encoding or import revision"
+          },
           "409": {
             "description": "The file no longer matches the editor's read revision"
+          },
+          "413": {
+            "description": "Dataset import exceeds 8 MiB"
           }
         },
         "requestBody": {
@@ -42145,13 +42450,25 @@
                   "content": {
                     "type": "string"
                   },
+                  "encoding": {
+                    "type": "string",
+                    "const": "base64"
+                  },
                   "sessionID": {
                     "type": "string",
                     "pattern": "^ses.*"
                   },
                   "expectedRevision": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      {
+                        "type": "string",
+                        "const": "absent"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -65021,6 +65338,10 @@
               },
               "time": {
                 "type": "number"
+              },
+              "providerDurationMs": {
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "call": {
                 "type": "string"

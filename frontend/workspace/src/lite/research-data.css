@@ -1,0 +1,38 @@
+.research-data form {
+  display: grid;
+  max-width: 44rem;
+  gap: 10px;
+  margin-top: 1rem;
+}
+.research-data form > label {
+  display: grid;
+  gap: 5px;
+}
+.research-data input {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 8px;
+  border-radius: 6px;
+}
+.research-data button {
+  width: fit-content;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: var(--green);
+}
+.research-data [aria-pressed="true"] {
+  background: var(--rail);
+  font-weight: 600;
+}
+.research-data [role="alert"] {
+  color: #8a392f;
+}
+.research-data [role="status"],
+.research-data details {
+  overflow-wrap: anywhere;
+}

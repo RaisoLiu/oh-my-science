@@ -60,7 +60,7 @@ import {
 
 const ProjectRightPane = lazy(() => import("@/atlas/ProjectRightPane"))
 
-export default function Layout(props: ParentProps) {
+export default function Layout(props: ParentProps<{ embedded?: boolean }>) {
   const params = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -407,15 +407,17 @@ export default function Layout(props: ParentProps) {
                         <TerminalProvider>
                           <FileProvider>
                             <PromptProvider>
-                              <ProjectWorkspaceFrame
-                                inspector={
-                                  <Suspense>
-                                    <ProjectRightPane project={sdk.scope} session={params.id ?? "new"} />
-                                  </Suspense>
-                                }
-                              >
-                                {props.children}
-                              </ProjectWorkspaceFrame>
+                              <Show when={!props.embedded} fallback={props.children}>
+                                <ProjectWorkspaceFrame
+                                  inspector={
+                                    <Suspense>
+                                      <ProjectRightPane project={sdk.scope} session={params.id ?? "new"} />
+                                    </Suspense>
+                                  }
+                                >
+                                  {props.children}
+                                </ProjectWorkspaceFrame>
+                              </Show>
                             </PromptProvider>
                           </FileProvider>
                         </TerminalProvider>

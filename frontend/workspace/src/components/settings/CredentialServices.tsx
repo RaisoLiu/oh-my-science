@@ -238,11 +238,7 @@ export const CredentialServices: Component<{
           <div class="settings-list settings-card">
             <For each={items()}>
               {(service) => (
-                <div
-                  class="settings-list-item"
-                  id={["parallel", "firecrawl"].includes(service.id) ? `${service.id}-credential` : undefined}
-                  tabIndex={["parallel", "firecrawl"].includes(service.id) ? -1 : undefined}
-                >
+                <div class="settings-list-item" id={`${service.id}-credential`} tabIndex={-1}>
                   <div class="settings-list-row">
                     <span class="settings-row-logo" aria-hidden="true">
                       <ProviderLogo id={service.id} label={service.label} size="small" />

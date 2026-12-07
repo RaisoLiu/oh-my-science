@@ -1,3 +1,4 @@
+import { datasetByteLimit } from "@synsci/util/dataset"
 import path from "node:path"
 import { Hono } from "hono"
 import { HTTPException } from "hono/http-exception"
@@ -328,7 +329,9 @@ export const FileRoutes = lazy(() =>
               },
             },
           },
+          400: { description: "Invalid encoding or import revision" },
           409: { description: "The file no longer matches the editor's read revision" },
+          413: { description: "Dataset import exceeds 8 MiB" },
         },
       }),
       validator(
@@ -336,13 +339,25 @@ export const FileRoutes = lazy(() =>
         z.object({
           path: z.string(),
           content: z.string(),
+          encoding: z.literal("base64").optional(),
           sessionID: Identifier.schema("session").optional(),
-          expectedRevision: File.Revision.optional(),
+          expectedRevision: z.union([File.Revision, z.literal("absent")]).optional(),
         }),
       ),
       async (c) => {
         const body = c.req.valid("json")
-        const content = await File.write(body.path, body.content, {
+        let data: string | Uint8Array = body.content
+        if (body.encoding === "base64") {
+          if (body.expectedRevision !== "absent")
+            return c.json({ message: "Binary imports can only create new files." }, 400)
+          if (body.content.length > 4 * Math.ceil(datasetByteLimit / 3))
+            return c.json({ message: "Dataset exceeds 8 MiB." }, 413)
+          const bytes = Buffer.from(body.content, "base64")
+          if (bytes.length > datasetByteLimit) return c.json({ message: "Dataset exceeds 8 MiB." }, 413)
+          if (bytes.toString("base64") !== body.content) return c.json({ message: "Invalid base64 dataset." }, 400)
+          data = bytes
+        }
+        const content = await File.write(body.path, data, {
           sessionID: body.sessionID,
           expectedRevision: body.expectedRevision,
           actor: "person",

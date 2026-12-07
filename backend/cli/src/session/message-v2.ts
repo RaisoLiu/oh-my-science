@@ -293,6 +293,8 @@ export namespace MessageV2 {
         provider: z.string(),
         model: z.string(),
         time: z.number(),
+        /** Monotonic milliseconds from provider request dispatch to its stream finish, including first-token wait. */
+        providerDurationMs: z.number().positive().optional(),
         /** Client-minted id of the HTTP attempt that produced this step. */
         call: z.string().optional(),
         /** Atlas hold that reserved this step's Ace charge (managed route only). */
