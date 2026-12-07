@@ -119,6 +119,7 @@ test("losing a snapshot after a successful submit does not restore an already de
   const session = (await sdk.session.create({ title: "Successful submit" })).data!
   let failSnapshot = false,
     failed = false
+  let firstSnapshot = true
   await page.route("**/runtime/prompt", async (route) => {
     const response = await route.fetch()
     expect(response.status()).toBe(202)
@@ -126,7 +127,10 @@ test("losing a snapshot after a successful submit does not restore an already de
     await route.fulfill({ response })
   })
   await page.route("**/runtime/snapshot?*", async (route) => {
-    if (failSnapshot && !failed) {
+    if (firstSnapshot) {
+      firstSnapshot = false
+      await route.abort("connectionfailed")
+    } else if (failSnapshot && !failed) {
       failed = true
       await route.abort("connectionfailed")
     } else await route.continue()

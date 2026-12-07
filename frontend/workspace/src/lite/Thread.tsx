@@ -2,6 +2,7 @@ import { createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid
 import { taskPhase, writtenFiles, type TaskPhase } from "@synsci/ui/tool-display"
 import { workspaceReceiptPath } from "@/utils/markdown-assets"
 import { isContinuationCarrier } from "@synsci/ui/session-turn-carrier"
+import { retry } from "@synsci/util/retry"
 import { createStore, produce, reconcile } from "solid-js/store"
 import { createOpenScienceRuntime, RuntimeEventCursorError } from "@synsci/sdk/v2/runtime"
 import type {
@@ -311,7 +312,13 @@ export default function Thread(props: {
     eventStream = active
     try {
       while (!abort.signal.aborted && epoch === gen) {
-        const cursor = await baseline()
+        const cursor = await retry(
+          () => {
+            active.signal.throwIfAborted()
+            return baseline()
+          },
+          { delay: 180 },
+        )
         if (abort.signal.aborted || epoch !== gen) return
         try {
           for await (const item of runtime.events({
