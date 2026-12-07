@@ -109,6 +109,7 @@ export namespace SessionFilesystem {
     sessionID: z.string(),
     projectID: z.string(),
     directory: z.string(),
+    assignmentWriteRoot: z.string().nullable().optional(),
     grants: Grant.array(),
     workingRoot: WorkingRoot.optional(),
   })
@@ -130,7 +131,7 @@ export namespace SessionFilesystem {
   })
   export type InstallationState = z.infer<typeof InstallationState>
 
-  export const Snapshot = State.extend({
+  export const Snapshot = State.omit({ assignmentWriteRoot: true }).extend({
     workspace: SessionWorkspace.Info,
     /** The directory relative tool paths resolve against right now. */
     toolDirectory: z.string(),
@@ -341,6 +342,16 @@ export namespace SessionFilesystem {
   }
 
   function assertPrivate(record: State, target: string, access: Access) {
+    if (access === "write" && record.assignmentWriteRoot !== undefined) {
+      const root = record.assignmentWriteRoot
+      if (!root || !Filesystem.contains(root, target) || path.relative(root, target).split(path.sep).includes(".git"))
+        throw new DeniedError({
+          sessionID: record.sessionID,
+          path: target,
+          access,
+          message: "This assignment may only edit files in its own writable workspace.",
+        })
+    }
     if (
       record.sessionID === projectActor() &&
       Filesystem.contains(Project.canonicalize(path.join(Global.Path.data, "workspaces")), target)
@@ -795,15 +806,25 @@ export namespace SessionFilesystem {
     const target = isolated(parent)
     if (
       !source ||
-      !target ||
-      source.root !== target.root ||
-      source.workspace === target.workspace ||
       path.basename(source.workspace) !== input.childSessionID ||
-      path.basename(target.workspace) !== input.parentSessionID ||
       parent.projectID !== child.projectID ||
       parent.directory !== child.directory
-    ) {
+    )
       return
+    if (target) {
+      if (
+        source.root !== target.root ||
+        source.workspace === target.workspace ||
+        path.basename(target.workspace) !== input.parentSessionID
+      )
+        return
+    } else {
+      const session = await Storage.read<{ parentID?: string }>(["session", child.projectID, input.childSessionID])
+      if (
+        session.parentID !== input.parentSessionID ||
+        source.root !== (await canonical(SessionWorkspace.root(child.projectID)))
+      )
+        return
     }
     const grant: Grant = {
       id: `fsg_${crypto.randomUUID()}`,
@@ -1261,7 +1282,7 @@ export namespace SessionFilesystem {
    * canonical read grants; policy_only is reserved for an unavailable native
    * sandbox where brokered file access still remains enforced. */
   export async function snapshot(sessionID: string): Promise<Snapshot> {
-    const filesystem = await state(sessionID)
+    const { assignmentWriteRoot: _, ...filesystem } = await state(sessionID)
     const workspace = await SessionWorkspace.touch(sessionID)
     return {
       ...filesystem,
@@ -1317,7 +1338,22 @@ export namespace SessionFilesystem {
   /** Persistent explicit write roots for newly launched processes. */
   export async function processWriteRoots(sessionID: string) {
     const record = await state(sessionID)
+    if (record.assignmentWriteRoot !== undefined) return record.assignmentWriteRoot ? [record.assignmentWriteRoot] : []
     return record.grants.filter((grant) => grant.scope !== "once" && permits(grant, "write")).map((grant) => grant.path)
+  }
+
+  /** Named workers may only write inside their own assignment. Installation
+   * approvals and parent project grants cannot widen this broker boundary. */
+  export async function pinAssignmentWrites(sessionID: string, root: string | null) {
+    const allowed = root ? await canonical(root) : null
+    if (allowed && !Filesystem.contains(await workspace(sessionID), allowed))
+      throw new Error("Assignment write scope is outside this worker's workspace")
+    await Storage.update<State>(key(sessionID), (record) => {
+      if (record.assignmentWriteRoot === allowed) return
+      if (record.assignmentWriteRoot !== undefined) throw new Error("This worker already has a pinned write scope")
+      record.assignmentWriteRoot = allowed
+      record.revision++
+    })
   }
 
   /** The session's owned scratch directory: caches, staged downloads, tool

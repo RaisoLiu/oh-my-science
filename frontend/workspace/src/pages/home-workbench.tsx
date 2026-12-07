@@ -83,6 +83,9 @@ export function ProjectsWorkbench(props: {
 
         <div class="science-home__bar-actions">
           {props.accessory}
+          <a class="science-home__button" href="/lite" rel="external">
+            Lite workspace
+          </a>
           <button
             class="science-home__server"
             type="button"

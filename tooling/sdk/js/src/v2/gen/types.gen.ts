@@ -469,6 +469,20 @@ export type SubtaskPart = {
   sessionID: string
   messageID: string
   type: "subtask"
+  reviewTarget?:
+    | {
+        kind: "git"
+        childID?: string
+      }
+    | {
+        kind: "file"
+        childID?: string
+        path: string
+      }
+    | {
+        kind: "text"
+        text: string
+      }
   prompt: string
   description: string
   agent: string
@@ -3374,6 +3388,20 @@ export type ConversationPartInput = {
 export type SubtaskPartInput = {
   id?: string
   type: "subtask"
+  reviewTarget?:
+    | {
+        kind: "git"
+        childID?: string
+      }
+    | {
+        kind: "file"
+        childID?: string
+        path: string
+      }
+    | {
+        kind: "text"
+        text: string
+      }
   prompt: string
   description: string
   agent: string
@@ -10623,6 +10651,8 @@ export type PostSettingsLocalData = {
     aliases?: {
       [key: string]: string
     }
+    matchEndpoint?: boolean
+    reasoningEfforts?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
     contextLimit?: number
     runtime?: "ollama"
     merge?: boolean
@@ -12770,6 +12800,116 @@ export type PtyConnectResponses = {
 }
 
 export type PtyConnectResponse = PtyConnectResponses[keyof PtyConnectResponses]
+
+export type ConfigLiteRolesData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+  }
+  url: "/config/lite-roles"
+}
+
+export type ConfigLiteRolesResponses = {
+  /**
+   * Project role settings
+   */
+  200: {
+    roles: Array<{
+      id: string
+      label: string
+      access: "read" | "write"
+      providerID?: string
+      modelID?: string
+      variant?: string
+      skills: Array<string>
+    }>
+  }
+}
+
+export type ConfigLiteRolesResponse = ConfigLiteRolesResponses[keyof ConfigLiteRolesResponses]
+
+export type ConfigSetLiteRolesData = {
+  body?: {
+    roles: Array<{
+      id: string
+      label: string
+      access: "read" | "write"
+      providerID?: string
+      modelID?: string
+      variant?: string
+      skills: Array<string>
+    }>
+  }
+  path?: never
+  query?: {
+    directory?: string
+  }
+  url: "/config/lite-roles"
+}
+
+export type ConfigSetLiteRolesErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ConfigSetLiteRolesError = ConfigSetLiteRolesErrors[keyof ConfigSetLiteRolesErrors]
+
+export type ConfigSetLiteRolesResponses = {
+  /**
+   * Saved project roles
+   */
+  200: {
+    roles: Array<{
+      id: string
+      label: string
+      access: "read" | "write"
+      providerID?: string
+      modelID?: string
+      variant?: string
+      skills: Array<string>
+    }>
+  }
+}
+
+export type ConfigSetLiteRolesResponse = ConfigSetLiteRolesResponses[keyof ConfigSetLiteRolesResponses]
+
+export type ConfigLiteReviewData = {
+  body?: never
+  path: {
+    parentID: string
+    childID: string
+  }
+  query?: {
+    directory?: string
+  }
+  url: "/config/lite-review/{parentID}/{childID}"
+}
+
+export type ConfigLiteReviewErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ConfigLiteReviewError = ConfigLiteReviewErrors[keyof ConfigLiteReviewErrors]
+
+export type ConfigLiteReviewResponses = {
+  /**
+   * Saved snapshot identity and current status
+   */
+  200: {
+    source: string
+    revision?: string
+    hash: string
+    stale: boolean
+  }
+}
+
+export type ConfigLiteReviewResponse = ConfigLiteReviewResponses[keyof ConfigLiteReviewResponses]
 
 export type ConfigGetData = {
   body?: never
@@ -16032,6 +16172,7 @@ export type RuntimePromptData = {
       workerModelOverride?: boolean
       autonomy?: "interactive" | "balanced" | "autonomous"
     }
+    lite?: boolean
     requestID?: string
     message?: string
     parts?: Array<TextPartInput | FilePartInput | AgentPartInput | ConversationPartInput | SubtaskPartInput>
@@ -22140,6 +22281,28 @@ export type McpDisconnectResponses = {
 }
 
 export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
+
+export type SettingsSkillsInstructionsData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+  }
+  url: "/settings/skills/instructions"
+}
+
+export type SettingsSkillsInstructionsResponses = {
+  /**
+   * Local paths and remote origins considered when preparing the next prompt
+   */
+  200: Array<{
+    kind: "file" | "url"
+    label: string
+  }>
+}
+
+export type SettingsSkillsInstructionsResponse =
+  SettingsSkillsInstructionsResponses[keyof SettingsSkillsInstructionsResponses]
 
 export type SettingsSkillsRemoveRootData = {
   body?: never

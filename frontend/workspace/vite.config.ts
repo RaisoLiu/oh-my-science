@@ -44,7 +44,7 @@ export default defineConfig(({ command }) => ({
   // Emscripten bundle on demand, which can exceed the worker's timeout on a
   // cold checkout. Pre-bundle it while the dev server starts instead.
   optimizeDeps: {
-    include: ["@rdkit/rdkit"],
+    include: ["@rdkit/rdkit", "pdfjs-dist/legacy/build/pdf.mjs"],
   },
   server: {
     host: "0.0.0.0",

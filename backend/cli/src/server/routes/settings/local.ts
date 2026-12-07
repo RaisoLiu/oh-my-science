@@ -462,6 +462,11 @@ export const LocalModelsRoutes = lazy(() =>
           key: z.string().optional(),
           models: z.array(z.string()).min(1),
           aliases: z.record(z.string(), z.string()).optional(),
+          matchEndpoint: z.boolean().optional(),
+          reasoningEfforts: z
+            .array(z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]))
+            .max(7)
+            .optional(),
           contextLimit: z.number().int().min(1_024).max(2_097_152).optional(),
           runtime: z.enum(["ollama"]).optional(),
           merge: z.boolean().optional(),
@@ -475,23 +480,42 @@ export const LocalModelsRoutes = lazy(() =>
         try {
           host = new URL(baseURL).host
         } catch {}
-        const id = (body.id || `local-${host.split(":")[1] || host}`).replace(/[^a-z0-9-]/gi, "-").toLowerCase()
+        // A named role keeps the same connection when another GPU host uses the same port.
+        const configured = (await Config.getGlobal()).provider ?? {}
+        const endpointID = body.matchEndpoint
+          ? (Object.entries(configured).find(
+              ([, provider]) =>
+                (provider.options?.baseURL ?? provider.api) === baseURL &&
+                (provider.options?.selfHosted === true ||
+                  (provider.npm === LocalProvider.NPM && Provider.isLocalBaseURL(baseURL))),
+            )?.[0] ?? "local-" + crypto.createHash("sha256").update(baseURL).digest("hex").slice(0, 16))
+          : undefined
+        const id = (body.id || endpointID || `local-${host.split(":")[1] || host}`)
+          .replace(/[^a-z0-9-]/gi, "-")
+          .toLowerCase()
         const block = LocalProvider.buildProviderConfig({
           name: body.name || `Local (${host})`,
           baseURL,
           apiKey: body.key,
           models: body.models,
           modelAliases: body.aliases,
+          reasoningEfforts: body.reasoningEfforts,
           contextLimit: body.contextLimit,
           runtime: body.runtime,
           selfHosted: true,
         })
-        const previous = body.merge ? (await Config.getGlobal()).provider?.[id] : undefined
+        const previous = body.merge ? configured[id] : undefined
         const provider = previous
           ? {
               ...previous,
               ...block,
-              options: { ...previous.options, ...(block as any).options },
+              options: {
+                ...previous.options,
+                ...(block as any).options,
+                ...(body.matchEndpoint && !body.key && previous.options?.apiKey
+                  ? { apiKey: previous.options.apiKey }
+                  : {}),
+              },
               models: { ...previous.models, ...(block as any).models },
             }
           : block

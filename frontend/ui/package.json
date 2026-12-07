@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "exports": {
     "./*": "./src/components/*.tsx",
+    "./tool-display": "./src/components/tool-display.ts",
     "./i18n/*": "./src/i18n/*.ts",
     "./pierre": "./src/pierre/index.ts",
     "./pierre/*": "./src/pierre/*.ts",

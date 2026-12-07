@@ -23,6 +23,8 @@ import { SessionRestart } from "./restart"
 import { PayloadIntegrity } from "@/tool/payload-integrity"
 import { Log } from "@/util/log"
 
+import { ReviewTarget } from "./review-target"
+
 export namespace MessageV2 {
   const log = Log.create({ service: "session.message" })
   export const ResearchEffort = z.enum(["normal", "ultra"]).meta({
@@ -246,6 +248,7 @@ export namespace MessageV2 {
 
   export const SubtaskPart = PartBase.extend({
     type: z.literal("subtask"),
+    reviewTarget: ReviewTarget.optional(),
     prompt: z.string(),
     description: z.string(),
     agent: z.string(),

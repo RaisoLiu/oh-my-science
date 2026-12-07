@@ -37,7 +37,12 @@ import type {
   CommandListResponses,
   Config as Config4,
   ConfigGetResponses,
+  ConfigLiteReviewErrors,
+  ConfigLiteReviewResponses,
+  ConfigLiteRolesResponses,
   ConfigProvidersResponses,
+  ConfigSetLiteRolesErrors,
+  ConfigSetLiteRolesResponses,
   ConfigUpdateErrors,
   ConfigUpdateResponses,
   ConversationPartInput,
@@ -496,6 +501,7 @@ import type {
   SettingsSkillsAddRootResponses,
   SettingsSkillsInstallErrors,
   SettingsSkillsInstallResponses,
+  SettingsSkillsInstructionsResponses,
   SettingsSkillsReloadResponses,
   SettingsSkillsRemoveRootErrors,
   SettingsSkillsRemoveRootResponses,
@@ -2488,6 +2494,23 @@ export class Wallet extends HeyApiClient {
 
 export class Skills extends HeyApiClient {
   /**
+   * List instruction sources in prompt order
+   */
+  public instructions<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "directory" }] }])
+    return (options?.client ?? this.client).get<SettingsSkillsInstructionsResponses, unknown, ThrowOnError>({
+      url: "/settings/skills/instructions",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
    * Unregister a skill directory
    *
    * Remove a root registered at runtime, and with persist also drop it from skills.paths in that config. Only that root's skills leave the catalog.
@@ -4095,6 +4118,94 @@ export class Pty extends HeyApiClient {
 }
 
 export class Config2 extends HeyApiClient {
+  /**
+   * Get workbench roles
+   */
+  public liteRoles<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "directory" }] }])
+    return (options?.client ?? this.client).get<ConfigLiteRolesResponses, unknown, ThrowOnError>({
+      url: "/config/lite-roles",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Set workbench roles
+   */
+  public setLiteRoles<ThrowOnError extends boolean = false>(
+    parameters: {
+      directory?: string
+      roles: Array<{
+        id: string
+        label: string
+        access: "read" | "write"
+        providerID?: string
+        modelID?: string
+        variant?: string
+        skills: Array<string>
+      }>
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "body", key: "roles" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<ConfigSetLiteRolesResponses, ConfigSetLiteRolesErrors, ThrowOnError>({
+      url: "/config/lite-roles",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Compare a review snapshot with its current source
+   */
+  public liteReview<ThrowOnError extends boolean = false>(
+    parameters: {
+      parentID: string
+      childID: string
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "parentID" },
+            { in: "path", key: "childID" },
+            { in: "query", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<ConfigLiteReviewResponses, ConfigLiteReviewErrors, ThrowOnError>({
+      url: "/config/lite-review/{parentID}/{childID}",
+      ...options,
+      ...params,
+    })
+  }
+
   /**
    * Get configuration
    *
@@ -6607,6 +6718,7 @@ export class Runtime extends HeyApiClient {
         workerModelOverride?: boolean
         autonomy?: "interactive" | "balanced" | "autonomous"
       }
+      lite?: boolean
       requestID?: string
       message?: string
       parts?: Array<TextPartInput | FilePartInput | AgentPartInput | ConversationPartInput | SubtaskPartInput>
@@ -6628,6 +6740,7 @@ export class Runtime extends HeyApiClient {
             { in: "body", key: "context" },
             { in: "body", key: "delegation" },
             { in: "body", key: "delegationSettings" },
+            { in: "body", key: "lite" },
             { in: "body", key: "requestID" },
             { in: "body", key: "message" },
             { in: "body", key: "parts" },
@@ -11267,6 +11380,8 @@ export class OpenScienceClient extends HeyApiClient {
       aliases?: {
         [key: string]: string
       }
+      matchEndpoint?: boolean
+      reasoningEfforts?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
       contextLimit?: number
       runtime?: "ollama"
       merge?: boolean
@@ -11285,6 +11400,8 @@ export class OpenScienceClient extends HeyApiClient {
             { in: "body", key: "key" },
             { in: "body", key: "models" },
             { in: "body", key: "aliases" },
+            { in: "body", key: "matchEndpoint" },
+            { in: "body", key: "reasoningEfforts" },
             { in: "body", key: "contextLimit" },
             { in: "body", key: "runtime" },
             { in: "body", key: "merge" },

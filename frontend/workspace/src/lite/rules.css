@@ -1,0 +1,39 @@
+.lite-rules {
+  display: grid;
+  gap: 12px;
+}
+.lite-rules h3 {
+  font-size: 15px;
+}
+.lite-rules ul,
+.lite-rules ol {
+  margin: 0 0 8px;
+  padding-inline-start: 24px;
+}
+.lite-rules li {
+  margin-block: 5px;
+  overflow-wrap: anywhere;
+}
+.lite-rules form {
+  display: grid;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid #c4cec8;
+}
+.lite-rules label {
+  display: grid;
+  gap: 5px;
+}
+.lite-rules input,
+.lite-rules select {
+  width: 100%;
+  border: 1px solid #bec9c2;
+  padding: 8px;
+  border-radius: 5px;
+  background: transparent;
+}
+.lite-rules button {
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid #b9c6bf;
+}

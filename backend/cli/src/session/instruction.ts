@@ -228,21 +228,25 @@ export namespace InstructionPrompt {
     return paths
   }
 
-  export async function system() {
+  /** The same ordered candidates used by system(), without reading remote rules for a settings view. */
+  export async function sources() {
     const config = await Config.get()
     const paths = await systemPaths()
-    const sources = [
-      ...Array.from(paths).map((filepath) => ({ label: filepath, read: () => local(filepath) })),
+    return [
+      ...Array.from(paths, (filepath) => ({ kind: "file" as const, location: filepath })),
       ...(config.instructions ?? [])
         .filter((instruction) => instruction.startsWith("https://") || instruction.startsWith("http://"))
-        .map((url) => ({ label: url, read: () => remote(url) })),
+        .map((url) => ({ kind: "url" as const, location: url })),
     ].slice(0, SOURCE_COUNT)
+  }
+
+  export async function system() {
+    const sources = await InstructionPrompt.sources()
     const entries = await Promise.all(
-      sources.map((source) =>
-        source
-          .read()
+      sources.map(({ kind, location }) =>
+        (kind === "file" ? local(location) : remote(location))
           .catch(() => "")
-          .then((content) => (content ? "Instructions from: " + source.label + "\n" + content : "")),
+          .then((content) => (content ? "Instructions from: " + location + "\n" + content : "")),
       ),
     )
     return bounded(entries)

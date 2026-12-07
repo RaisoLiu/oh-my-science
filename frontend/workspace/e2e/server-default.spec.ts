@@ -12,7 +12,7 @@ test("can set a default server on web", async ({ page }) => {
     }
   }, DEFAULT_SERVER_URL_KEY)
 
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   const trigger = page.getByRole("button", { name: serverName, exact: true })
   await expect(trigger).toBeVisible()
   await trigger.click()

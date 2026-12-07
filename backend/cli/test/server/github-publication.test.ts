@@ -9,7 +9,8 @@ import { GitHubPublication } from "../../src/session/github-publication"
 import { GitHubPublicationRoutes } from "../../src/server/routes/github-publication"
 import { CredentialsRoutes, saveCredential } from "../../src/server/routes/settings/credentials"
 import { Network } from "../../src/settings/network"
-import { tmpdir, trustProject } from "../fixture/fixture"
+import { RepoRoutes } from "../../src/server/routes/repo"
+import { fullAccessExecution, tmpdir, trustProject } from "../fixture/fixture"
 
 async function fixture(
   run: (input: {
@@ -37,6 +38,7 @@ async function fixture(
   const fault = { value: "" }
   const requests: string[] = []
   const ref = "refs/heads/study/analysis"
+  let draftCreated = false
   const token = (permission: string) => "offline-installation-" + permission
   const mock = spyOn(Network, "fetch").mockImplementation(async (raw, init = {}, policy = {}) => {
     const url = new URL(raw)
@@ -59,14 +61,60 @@ async function fixture(
       if (url.pathname === "/app/installations/720913/access_tokens") {
         const body = JSON.parse(String(init.body))
         expect(body.repositories).toEqual(["experiment"])
-        expect(Object.keys(body.permissions)).toEqual(["contents"])
+        const extra = Object.keys(body.permissions).filter((key) => key !== "contents")
+        if (extra.length) {
+          expect(extra).toHaveLength(1)
+          const key = extra[0]
+          expect(
+            { checks: "read", issues: "read", pull_requests: "write" }[key as "checks" | "issues" | "pull_requests"],
+          ).toBe(body.permissions[key])
+          requests.push(key)
+        }
         const permission = body.permissions.contents
         requests.push(permission)
-        return Response.json({ permissions: { contents: permission }, token: token(permission) })
+        return Response.json({ permissions: body.permissions, token: token(permission) })
       }
       expect([token("read"), token("write")]).toContain(String(auth).replace(/^Bearer /, ""))
       if (url.pathname === "/repos/fixture-lab/experiment")
         return Response.json({ id: 900, full_name: "fixture-lab/experiment" })
+      if (url.pathname === "/repos/fixture-lab/experiment/issues") {
+        return Response.json([
+          { number: 9, title: "Fix figures", body: "The image is missing" },
+          { number: 8, title: "PR", body: null, pull_request: {} },
+        ])
+      }
+      if (/^\/repos\/fixture-lab\/experiment\/commits\/[a-f0-9]{40}\/check-runs$/.test(url.pathname)) {
+        return Response.json({
+          total_count: 1,
+          check_runs: [{ name: "verify", status: "completed", conclusion: "success" }],
+        })
+      }
+      if (url.pathname === "/repos/fixture-lab/experiment/pulls") {
+        const name = { full_name: "fixture-lab/experiment" }
+        const commit = (await $`git --git-dir=${bare.path} rev-parse ${ref}`.quiet().text()).trim()
+        const pull = {
+          number: 10,
+          draft: true,
+          head: { ref: "study/analysis", repo: name, sha: commit },
+          base: { ref: "main", repo: name, sha: commit },
+        }
+        if (init.method === "POST") {
+          requests.push("create")
+          expect(JSON.parse(String(init.body))).toEqual({
+            head: "study/analysis",
+            base: "main",
+            title: "Results",
+            draft: true,
+          })
+          if (draftCreated) return Response.json({}, { status: 422 })
+          draftCreated = true
+          // Simulate GitHub committing the draft but the response getting lost.
+          return new Response(null, { status: 502 })
+        }
+        expect(url.searchParams.get("head")).toBe("fixture-lab:study/analysis")
+        expect(url.searchParams.get("base")).toBe("main")
+        return Response.json(draftCreated ? [pull] : [])
+      }
       if (url.pathname === "/repos/fixture-lab/experiment/git/ref/heads/study/analysis") {
         const local = await $`git --git-dir=${bare.path} rev-parse --verify ${ref}`.nothrow().quiet()
         if (!local.exitCode)
@@ -225,3 +273,59 @@ test("remote movement and a revoked publishing credential both invalidate a prev
     expect((await (await route(sessionID)).json()).receipts).toHaveLength(1)
   })
 })
+
+test("workspace reads issues and checks, previews and commits changes, and recovers a draft exactly once", async () => {
+  await using policy = await fullAccessExecution()
+  await fixture(async ({ sessionID, directory, route, requests }) => {
+    const repo = RepoRoutes()
+    const project = Instance.project.id
+    const action = (name: string, body?: object) =>
+      repo.request("/" + name, {
+        method: body ? "POST" : "GET",
+        headers: { "x-openscience-project": project, "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    const result = async (name: string, body?: object) => {
+      const response = await action(name, body)
+      if (!response.ok) throw new Error(await response.text())
+      return response.json()
+    }
+    await Bun.write(directory + "/report.md", "Baseline\n")
+    await result("commit", { message: "Add report" })
+    await Bun.write(directory + "/report.md", "Updated figure\n")
+    expect((await result("diff")).text).toContain("+Updated figure")
+    expect((await result("status")).clean).toBe(false)
+    await result("commit", { message: "Update figure" })
+    const status = await result("status")
+    expect(status.clean).toBe(true)
+    expect(await result("issues")).toEqual([
+      {
+        number: 9,
+        title: "Fix figures",
+        body: "The image is missing",
+        url: "https://github.com/fixture-lab/experiment/issues/9",
+      },
+    ])
+    expect(await result("checks")).toMatchObject({
+      commit: status.revision,
+      checks: [{ name: "verify", conclusion: "success" }],
+    })
+    const checked = await (await route(sessionID, "/review")).json()
+    const published = await route(sessionID, "/publish", { id: checked.id, commit: checked.commit })
+    expect(published.status).toBe(200)
+    const input = {
+      repository: "fixture-lab/experiment",
+      branch: status.branch,
+      commit: status.revision,
+      base: "main",
+      title: "Results",
+    }
+    const draft = await result("draft", input)
+    expect(draft).toEqual({ number: 10, draft: true, url: "https://github.com/fixture-lab/experiment/pull/10" })
+    expect(await result("draft", input)).toEqual(draft)
+    expect(requests.filter((item) => item === "create")).toHaveLength(1)
+    await $`git commit --allow-empty -m "Moved"`.cwd(directory).quiet()
+    expect((await action("draft", input)).status).toBe(400)
+    expect(requests.filter((item) => item === "create")).toHaveLength(1)
+  })
+}, 45_000)

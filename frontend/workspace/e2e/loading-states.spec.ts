@@ -111,7 +111,7 @@ for (const scheme of schemes) {
       await readyGate.promise
       await route.continue()
     })
-    await page.goto("/")
+    await page.goto("/?workspace=classic")
 
     const card = page.locator(".science-home__state--loading")
     const cardLoader = card.locator('synsci-loader[caption="Loading projects"]')

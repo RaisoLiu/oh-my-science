@@ -3,6 +3,7 @@ import { describeRoute, validator, resolver } from "hono-openapi"
 import z from "zod"
 import { Install } from "../../../skill/install/install"
 import { Skill } from "../../../skill/skill"
+import { InstructionPrompt } from "../../../session/instruction"
 import { errors } from "../../error"
 import { lazy } from "@synsci/util/lazy"
 
@@ -37,6 +38,32 @@ export const SettingsSkillsRoutes = lazy(() => {
     .describe("Write the path to skills.paths in the global or the project config so it survives a restart.")
 
   return new Hono()
+    .get(
+      "/instructions",
+      describeRoute({
+        summary: "List instruction sources in prompt order",
+        operationId: "settings.skills.instructions",
+        responses: {
+          200: {
+            description: "Local paths and remote origins considered when preparing the next prompt",
+            content: {
+              "application/json": {
+                schema: resolver(z.array(z.object({ kind: z.enum(["file", "url"]), label: z.string() }))),
+              },
+            },
+          },
+        },
+      }),
+      async (c) => {
+        const sources = await InstructionPrompt.sources()
+        return c.json(
+          sources.map(({ kind, location }) => ({
+            kind,
+            label: kind === "file" ? location : URL.canParse(location) ? new URL(location).origin : "(invalid URL)",
+          })),
+        )
+      },
+    )
     .get(
       "/paths",
       describeRoute({

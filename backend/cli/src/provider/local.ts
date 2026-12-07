@@ -271,6 +271,7 @@ export namespace LocalProvider {
     models: string[]
     /** Friendly catalog id -> runtime API id (used for hidden Ollama context aliases). */
     modelAliases?: Record<string, string>
+    reasoningEfforts?: string[]
     /** Per-model context window; local models vary widely, 32k is a safe default. */
     contextLimit?: number
     outputLimit?: number
@@ -283,7 +284,14 @@ export namespace LocalProvider {
         ...(input.modelAliases?.[id] ? { id: input.modelAliases[id] } : {}),
         name: id,
         tool_call: true,
-        reasoning: false,
+        reasoning: !!input.reasoningEfforts?.length,
+        ...(input.reasoningEfforts?.length
+          ? {
+              variants: Object.fromEntries(
+                input.reasoningEfforts.map((effort) => [effort, { reasoningEffort: effort }]),
+              ),
+            }
+          : {}),
         temperature: true,
         cost: { input: 0, output: 0 },
         limit: { context: input.contextLimit ?? 32_768, output: input.outputLimit ?? 8_192 },

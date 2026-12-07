@@ -27,12 +27,19 @@ export namespace GitHubPublish {
     GIT_PAGER: "cat",
   })
 
-  async function git(sessionID: string, cwd: string, args: string[], signal: AbortSignal, input?: string) {
+  export async function git(
+    sessionID: string,
+    cwd: string,
+    args: string[],
+    signal: AbortSignal,
+    input?: string,
+    options: { writable?: string[]; maxBytes?: number } = {},
+  ) {
     signal.throwIfAborted()
     const wrapped = Sandbox.wrapArgv({
       file: "git",
       args: ["-c", "core.hooksPath=" + devNull, "-c", "core.fsmonitor=false", ...args],
-      workspace: [],
+      workspace: options.writable ?? [],
       readable: await SessionFilesystem.processReadRoots(sessionID),
       unreadable: OpenScience.kernelSensitivePaths(),
       options: { ...(await Config.trustedSandbox()), network: "deny" },
@@ -47,7 +54,7 @@ export namespace GitHubPublish {
       stderr: "ignore",
     })
     const result = await ProcessOutput.collect(proc, {
-      maxBytes: pack ? packLimit : 16 * 1024,
+      maxBytes: options.maxBytes ?? (pack ? packLimit : 16 * 1024),
       timeoutMs: pack ? 30_000 : 5_000,
       signal,
     })

@@ -13,6 +13,10 @@ import { FileLease } from "../util/file-lease"
 import { Log } from "../util/log"
 import { RuntimeEvents } from "./events"
 
+import { LiteRoles } from "@/config/lite-roles"
+import { Agent } from "@/agent/agent"
+import { PermissionNext } from "@/permission/next"
+
 export namespace RuntimeRuns {
   const log = Log.create({ service: "runtime-runs" })
   const executions = Instance.state(() => new Map<string, { sessionID: string; controller: AbortSignal }>())
@@ -28,6 +32,7 @@ export namespace RuntimeRuns {
     delegationSettings: true,
   })
     .extend({
+      lite: z.boolean().optional(),
       requestID: z.string().trim().min(1).max(200).optional(),
       messageID: z
         .string()
@@ -65,6 +70,7 @@ export namespace RuntimeRuns {
   const Record = z.object({
     run: Run,
     fingerprint: z.string(),
+    profileSystem: z.string().optional(),
     input: Input,
     agent: z.string(),
     owner: z.object({ pid: z.number().int().positive(), identity: z.string() }),
@@ -182,7 +188,7 @@ export namespace RuntimeRuns {
    * A crash in the admission/execution gap is interrupted, never auto-retried. */
   export async function admit(value: Input, agent = "research") {
     const input = Input.parse(value)
-    await Session.get(input.sessionID)
+    const session = await Session.get(input.sessionID)
     const identity = input.requestID ?? input.messageID
     const fingerprint = digest(JSON.stringify(ordered({ ...input, requestID: undefined, agent })))
     const runID = identity ? "run_" + digest(input.sessionID + "\0" + identity) : Identifier.ascending("runtime")
@@ -195,6 +201,20 @@ export namespace RuntimeRuns {
     if (prior) {
       if (prior.fingerprint !== fingerprint) throw new ConflictError()
       return { run: await reconcile(prior), replayed: true }
+    }
+    let profileSystem: string | undefined
+    if (input.lite) {
+      const main = (await LiteRoles.get()).roles.find((r) => r.id === "main")!
+      const same = !input.model || (input.model.providerID === main.providerID && input.model.modelID === main.modelID)
+      const variant = input.variant ?? (same ? main.variant : undefined)
+      const selection = await LiteRoles.validateModel({ ...main, ...(input.model ?? {}), variant })
+      input.model ??= selection
+      input.variant = variant
+      if (main.skills.length)
+        profileSystem = await LiteRoles.instructions(
+          main,
+          PermissionNext.merge((await Agent.get(agent)).permission, session.permission ?? []),
+        )
     }
     const active = await RuntimeEvents.activeRun(input.sessionID)
     const busy = (() => {
@@ -230,6 +250,7 @@ export namespace RuntimeRuns {
           ...rest,
           agent,
           noReply: true,
+          system: profileSystem,
           parts: input.parts ?? [{ type: "text", text: message! }],
         })
       }
@@ -241,6 +262,7 @@ export namespace RuntimeRuns {
         input,
         fingerprint,
         agent,
+        profileSystem,
         owner: current.owner,
       } satisfies Record)
       return { run: current.run, replayed: true }
@@ -277,6 +299,7 @@ export namespace RuntimeRuns {
       input,
       fingerprint,
       agent,
+      profileSystem,
       owner: { pid: process.pid, identity: owner },
     } satisfies Record)
     await RuntimeEvents.begin({
@@ -315,6 +338,7 @@ export namespace RuntimeRuns {
           ...input,
           messageID: run.messageID,
           agent: record.agent,
+          system: record.profileSystem,
           parts: input.parts ?? [{ type: "text", text: message! }],
         })
         const controller = SessionPrompt.activeController(run.sessionID)

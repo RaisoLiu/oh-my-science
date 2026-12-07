@@ -104,6 +104,16 @@ describe("LocalProvider.buildProviderConfig", () => {
       limit: { context: 32768, output: 8192 },
     })
   })
+  test("registers declared OpenAI-compatible reasoning effort settings for a local model", () => {
+    const block = LocalProvider.buildProviderConfig({
+      name: "Local",
+      baseURL: "http://localhost/v1",
+      models: ["lab"],
+      reasoningEfforts: ["low", "high"],
+    }) as { models: Record<string, { reasoning: boolean; variants: Record<string, unknown> }> }
+    expect(block.models.lab.reasoning).toBe(true)
+    expect(block.models.lab.variants).toEqual({ low: { reasoningEffort: "low" }, high: { reasoningEffort: "high" } })
+  })
   test("uses a supplied apiKey when given", () => {
     const block = LocalProvider.buildProviderConfig({
       name: "x",

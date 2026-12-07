@@ -1,3 +1,7 @@
+import { ReviewTarget } from "@/session/review-target"
+import { LiteRoles } from "@/config/lite-roles"
+import { LiteAssignment } from "@/session/lite-assignment"
+import path from "node:path"
 import { SubagentResult } from "../session/subagent-result"
 import { Tool } from "./tool"
 import DESCRIPTION from "./task.txt"
@@ -247,6 +251,9 @@ const parameters = z.object({
     .overwrite((value) => value || undefined)
     .describe("Reuse a returned task_id to continue the same child with its saved messages."),
   command: z.string().describe("The command that triggered this task").optional(),
+  reviewTarget: ReviewTarget.optional().describe(
+    "For lite-reviewer: a saved file, Git revision/changes, or explicit text. childID may name a direct worker whose output is to be reviewed.",
+  ),
   expected_output: z.string().min(1).optional().describe("Expected artifacts, findings and checks"),
   allocation: z
     .object({ usd: z.number().positive().optional(), tokens: z.number().int().positive().optional() })
@@ -592,6 +599,8 @@ export const TaskTool = Tool.define("task", async (ctx) => {
     : agents
 
   const listed = await listsConfigured()
+  const schema = listed ? roleParameters : parameters
+  const surface = accessible.some((a) => a.name === "lite-reviewer") ? schema : schema.omit({ reviewTarget: true })
   const description = (listed ? DESCRIPTION.replace(KEEP_LINE, RESUME_LINE) + ROLE_LINES + "\n" : DESCRIPTION).replace(
     "{agents}",
     accessible
@@ -601,7 +610,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
   return {
     description,
     // The role fields are optional, so the base schema is the same shape without them.
-    parameters: (listed ? roleParameters : parameters) as typeof roleParameters,
+    parameters: surface as typeof roleParameters,
     // Older callers named the continuation `session_id`; keep honouring it so
     // an invented id under the old name is refused rather than ignored.
     normalizeInput(args: unknown) {
@@ -694,8 +703,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
       const effort = MessageV2.resolveResearchEffort(ctx.extra?.effort)
       const settings = MessageV2.resolveDelegationSettings(ctx.extra?.delegationSettings, { effort })
       const leadModel = { modelID: assistant.modelID, providerID: assistant.providerID }
-      const userLimits = await workerSettings()
-      const listed = userLimits.deep.length + userLimits.fast.length > 0
+      const limits = await workerSettings()
       const allocationFor = (unit: SubagentBudget.Unit) =>
         unit === "usd"
           ? params.allocation?.usd === undefined
@@ -707,6 +715,25 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         fingerprint: TaskAttempt.fingerprint(attachments.length ? { ...attemptInput, attachments } : attemptInput),
         childSessionID: continuation?.id,
       })
+      const profile = await LiteRoles.find(agent.name)
+      const named = profile
+        ? await LiteAssignment.pin(
+            reserved.childSessionID,
+            profile,
+            leadModel,
+            typeof ctx.extra?.variant === "string" ? ctx.extra.variant : undefined,
+          )
+        : undefined
+      const namedEntry =
+        named?.providerID && named.modelID
+          ? {
+              providerID: named.providerID,
+              modelID: named.modelID,
+              route: named.route,
+            }
+          : undefined
+      const userLimits = namedEntry ? { ...limits, deep: [namedEntry], fast: [namedEntry] } : limits
+      const listed = userLimits.deep.length + userLimits.fast.length > 0
       const part = (await MessageV2.parts(ctx.messageID)).find(
         (part) => part.type === "tool" && part.callID === ctx.callID,
       )
@@ -724,7 +751,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
           pinned.worker.assignmentID === identity.callID)
           ? pinned.worker
           : undefined
-      const override = settings.workerModelOverride && settings.workerModel ? settings.workerModel : undefined
+      const override = !named && settings.workerModelOverride && settings.workerModel ? settings.workerModel : undefined
       const assignment = await assign()
       /** The worker's entry from the person's Deep/Fast lists: a limit-stopped worker resumes on the next
        * entry, a continuation keeps its entry while it is still listed and available, and a new worker (or
@@ -790,7 +817,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         }) =>
           WorkerSelect.select({
             role: input.role,
-            job: { contextTokens: input.contextTokens, hasImages },
+            job: { contextTokens: input.contextTokens, hasImages, requiresTools: named?.id !== "reviewer" },
             settings: userLimits,
             exclude: input.exclude,
             admit: admit(input.resume, input.inputTokens, input.route),
@@ -921,8 +948,9 @@ export const TaskTool = Tool.define("task", async (ctx) => {
           ...(assignment!.rereadUsd ? { rereadUsd: assignment!.rereadUsd } : {}),
         }
       }
-      const variant =
-        contract && !assignment?.resume
+      const variant = named
+        ? named.variant
+        : contract && !assignment?.resume
           ? (contract.variant ??
             (await Session.messages({ sessionID: reserved.childSessionID }))
               .map((message) => message.info)
@@ -962,7 +990,22 @@ export const TaskTool = Tool.define("task", async (ctx) => {
       // The child keeps its own scratch for staged inputs and side outputs but
       // works in the parent's directory: the files it writes there are the
       // parent's deliverables.
-      await SessionFilesystem.shareWorkingDirectory({ parentSessionID: ctx.sessionID, childSessionID: session.id })
+      const work = named
+        ? await LiteAssignment.prepare(named, session.id, ctx.sessionID, params.reviewTarget, ctx.abort)
+        : undefined
+      if (!named)
+        await SessionFilesystem.shareWorkingDirectory({ parentSessionID: ctx.sessionID, childSessionID: session.id })
+      if (named) {
+        await Session.update(
+          session.id,
+          (info) => {
+            const baseline = info.permission ?? []
+            const original = [...agent.permission, ...baseline]
+            info.permission = [...LiteRoles.restrict(named, original), ...baseline.filter((r) => r.action === "deny")]
+          },
+          { touch: false },
+        )
+      }
       // And the parent reads the child's scratch, so the files a worker's
       // report names can be opened from the lead's transcript.
       await SessionFilesystem.shareWorkerScratch({ parentSessionID: ctx.sessionID, childSessionID: session.id })
@@ -973,6 +1016,19 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         startedAt: started,
         effort,
         delegation: settings,
+        ...(named
+          ? {
+              profile: {
+                id: named.id,
+                label: named.label,
+                variant,
+                revision: work?.revision,
+                worktree: work?.location,
+                snapshot: work?.hash,
+                source: work?.source,
+              },
+            }
+          : {}),
         ...(params.background ? { background: true } : {}),
         ...(assignment ? { worker: workerMetadata(assignment.record) } : {}),
       }
@@ -1093,13 +1149,40 @@ export const TaskTool = Tool.define("task", async (ctx) => {
                     model,
                     variant,
                     agent: agent.name,
+                    system: named
+                      ? await LiteRoles.instructions(
+                          named,
+                          PermissionNext.merge(
+                            (
+                              await Agent.get(
+                                typeof ctx.extra?.parentAgent === "string" ? ctx.extra.parentAgent : ctx.agent,
+                              )
+                            ).permission,
+                            parent.permission ?? [],
+                          ),
+                        )
+                      : undefined,
                     effort,
                     delegationSettings: settings,
                     parts: [
-                      ...(await SessionPrompt.resolvePromptParts(
-                        `${params.prompt}\n\nExpected output: ${params.expected_output ?? "Return findings, artifact references, checks performed, remaining work and limitations."} Start the final report with Outcome: Complete or Outcome: Incomplete.`,
-                      )),
-                      ...(await SubtaskAttachments.materialize(attachments, session.id, childSignal)),
+                      ...(work?.evidence
+                        ? [
+                            {
+                              type: "text" as const,
+                              text: `Review the frozen evidence below. Revision: ${work.revision ?? work.source}. Snapshot: ${work.hash}.
+
+${work.evidence}`,
+                            },
+                          ]
+                        : []),
+                      ...(named?.id === "reviewer"
+                        ? [{ type: "text" as const, text: params.prompt }]
+                        : await SessionPrompt.resolvePromptParts(
+                            `${params.prompt}\n\nExpected output: ${params.expected_output ?? "Return findings, artifact references, checks performed, remaining work and limitations."} Start the final report with Outcome: Complete or Outcome: Incomplete.`,
+                          )),
+                      ...(named?.id === "reviewer"
+                        ? []
+                        : await SubtaskAttachments.materialize(attachments, session.id, childSignal)),
                     ],
                   })
                 }

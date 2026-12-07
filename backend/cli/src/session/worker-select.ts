@@ -14,7 +14,7 @@ export namespace WorkerSelect {
   export type Role = "deep" | "fast"
   export type Route = WorkerSettings.Route
   export type Entry = WorkerSettings.Entry
-  export type Job = { contextTokens: number; hasImages: boolean }
+  export type Job = { contextTokens: number; hasImages: boolean; requiresTools?: boolean }
   export type Skip = { entry: Entry; reason: string }
   export type Lists = { deep: Entry[]; fast: Entry[] }
   export type Admit = (entry: Entry & { route: Route }) => Promise<{ ok: true } | { ok: false; reason: string }>
@@ -102,7 +102,7 @@ export namespace WorkerSelect {
     const cooling = await RouteState.cooling(await coolingKey(entry, route))
     if (cooling) return { reason: route === "managed" ? cooling.reason : `limit until ${clock(cooling.until)}`, route }
     if (scope === "all") {
-      if (!model.capabilities.toolcall) return { reason: "cannot call tools", route }
+      if (job.requiresTools !== false && !model.capabilities.toolcall) return { reason: "cannot call tools", route }
       if (job.hasImages && !model.capabilities.input.image) return { reason: "cannot read images", route }
       if (model.limit.context > 0 && job.contextTokens > CONTEXT_SHARE * model.limit.context)
         return { reason: "history too large for context", route }

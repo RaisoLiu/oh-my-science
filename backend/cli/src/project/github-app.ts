@@ -11,7 +11,7 @@ export namespace GitHubApp {
     "User-Agent": "OpenScience",
     "X-GitHub-Api-Version": "2026-03-10",
   }
-  async function api<T extends z.ZodType>(
+  export async function api<T extends z.ZodType>(
     endpoint: string,
     bearer: string,
     schema: T,
@@ -63,7 +63,13 @@ export namespace GitHubApp {
   export async function credentialRevision() {
     return keyRevision(await credential())
   }
-  export async function installation(repository: string, permission: "read" | "write", signal: AbortSignal) {
+  type FeaturePermission = { issues: "read" } | { checks: "read" } | { pull_requests: "write" }
+  export async function installation(
+    repository: string,
+    permission: "read" | "write",
+    signal: AbortSignal,
+    feature?: FeaturePermission,
+  ) {
     const fields = await credential()
     const { app_id, installation_id, private_key } = fields
     const revision = keyRevision(fields)
@@ -103,14 +109,15 @@ export namespace GitHubApp {
       selected.account.login.toLowerCase() !== owner.toLowerCase()
     )
       throw new Error("This GitHub installation cannot publish to the selected repository.")
+    const permissions = { contents: permission, ...feature }
     const token = await api(
       "/app/installations/" + installation_id + "/access_tokens",
       jwt,
-      z.object({ token: z.string().min(1), permissions: z.object({ contents: z.enum(["read", "write"]) }) }),
+      z.object({ token: z.string().min(1), permissions: z.record(z.string(), z.string()) }),
       signal,
-      { repositories: [name], permissions: { contents: permission } },
+      { repositories: [name], permissions },
     )
-    if (token.permissions.contents !== permission)
+    if (Object.entries(permissions).some(([key, level]) => token.permissions[key] !== level))
       throw new Error("GitHub returned unexpected installation permissions.")
     const repo = await api(
       "/repos/" + repository,

@@ -12,7 +12,7 @@ async function createProject(label: string) {
 test("home project search filters the recent list and clears back to it", async ({ page }) => {
   const current = await createProject("Search project")
 
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   const card = page.locator(`[data-project="${current.id}"]`)
   await expect(card).toBeVisible()
 
@@ -39,7 +39,7 @@ test("opening a project resumes its last active session", async ({ page }) => {
     await expect(page.locator(promptSelector)).toBeVisible()
     await page.goto(`/${project.id}/session/${remembered.id}`)
     await expect(page.locator(promptSelector)).toBeVisible()
-    await page.goto("/")
+    await page.goto("/?workspace=classic")
     await page.locator(`[data-project="${project.id}"]`).click()
 
     await expect(page).toHaveURL(new RegExp(`/${project.id}/session/${remembered.id}(?:\\?|#|$)`))
@@ -50,7 +50,7 @@ test("opening a project resumes its last active session", async ({ page }) => {
 })
 
 test("new projects expose existing source folders in the create flow", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   await page.getByRole("button", { name: "New project", exact: true }).click()
 
   const create = page.getByRole("dialog")

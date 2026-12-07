@@ -38,6 +38,8 @@ import { ModelCallTrace } from "@/session/model-call-trace"
 import { UsageLogging } from "@/session/usage-logging"
 import { CallLink } from "@/provider/call-link"
 
+import { LiteRoles } from "@/config/lite-roles"
+
 export namespace Agent {
   export const Info = z
     .object({
@@ -447,6 +449,23 @@ export namespace Agent {
       if (key === "docs") item.mode = "subagent"
     }
 
+    for (const role of (await LiteRoles.configured())?.roles ?? []) {
+      if (role.id === "main") continue
+      const name = LiteRoles.name(role.id)
+      result[name] = {
+        name,
+        description: role.label,
+        mode: "subagent",
+        options: {},
+        prompt:
+          role.id === "reviewer"
+            ? "Review only the supplied frozen evidence. Cite the revision, file and lines for each finding. Distinguish observations from assumptions."
+            : "Complete the assigned work within your role and workspace. Include paths and evidence in your report.",
+        permission: LiteRoles.restrict(role, PermissionNext.merge(defaults, user)),
+        model: role.modelID && role.providerID ? { modelID: role.modelID, providerID: role.providerID } : undefined,
+        variant: role.variant,
+      }
+    }
     return result
   }
 

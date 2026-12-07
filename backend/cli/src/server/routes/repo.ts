@@ -31,12 +31,14 @@ import { HostCredentials } from "@/credentials/host"
 import { Sandbox } from "@/sandbox/sandbox"
 import { OpenScience } from "@/openscience"
 import { CommandRuntime } from "@/science/command/registry"
+import { GitHubWorkspace } from "@/project/github-workspace"
 import { Shell } from "@/shell/shell"
 
 interface RunResult {
   code: number
   out: string
   err: string
+  truncated?: boolean
 }
 
 /** Reject remote URLs that could run arbitrary commands via git's helper
@@ -73,6 +75,7 @@ async function run(
   cwd: string,
   ok: number[] = [0],
   network: { publish: boolean } = { publish: false },
+  outputLimit = Infinity,
 ): Promise<RunResult> {
   const launched = await AuthoritySignal.exclusive(async () => {
     await ProjectTrust.require(Instance.project, "repository")
@@ -117,11 +120,17 @@ async function run(
     const output = new Promise<RunResult>((resolve, reject) => {
       let out = ""
       let err = ""
-      child.stdout?.on("data", (chunk) => (out += chunk.toString()))
+      let truncated = false
+      child.stdout?.on("data", (chunk: Buffer) => {
+        const remaining = outputLimit - out.length
+        const text = chunk.toString()
+        if (text.length > remaining) truncated = true
+        if (remaining > 0) out += text.slice(0, remaining)
+      })
       child.stderr?.on("data", (chunk) => (err += chunk.toString()))
       child.once("error", reject)
       child.once("close", (code) => {
-        resolve({ code: code ?? 1, out: out.trim(), err: err.trim() })
+        resolve({ code: code ?? 1, out: out.trim(), err: err.trim(), truncated })
       })
     })
     const registered = await CommandRuntime.start(
@@ -186,12 +195,12 @@ interface RemoteInfo {
 }
 
 function parseRemote(remote: string): RemoteInfo | null {
-  if (!remote) return null
-  const ssh = remote.match(/^git@github\.com:([^/]+)\/(.+?)(?:\.git)?$/)
-  if (ssh) return { owner: ssh[1]!, name: ssh[2]!, url: `https://github.com/${ssh[1]}/${ssh[2]}` }
-  const https = remote.match(/^https?:\/\/github\.com\/([^/]+)\/(.+?)(?:\.git)?$/)
-  if (https) return { owner: https[1]!, name: https[2]!, url: `https://github.com/${https[1]}/${https[2]}` }
-  return null
+  const match =
+    /^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([a-z0-9-]+)\/([a-z0-9_.-]+?)(?:\.git)?$/i.exec(
+      remote,
+    )
+  if (!match || !GitHubWorkspace.Repository.safeParse(match[1] + "/" + match[2]).success) return null
+  return { owner: match[1], name: match[2], url: "https://github.com/" + match[1] + "/" + match[2] }
 }
 
 function countStatus(lines: string[]) {
@@ -234,7 +243,7 @@ async function status(directory: string) {
     git(["config", "user.email"], directory)
       .then((x) => x.out)
       .catch(() => ""),
-    git(["rev-parse", "--short", "HEAD"], directory)
+    git(["log", "-1", "--no-show-signature", "--format=%h%n%H"], directory)
       .then((x) => x.out)
       .catch(() => ""),
   ])
@@ -260,13 +269,44 @@ async function status(directory: string) {
     upstream,
     ahead: aheadBehind.ahead,
     behind: aheadBehind.behind,
-    head,
+    head: head.split("\n")[0],
+    revision: head.split("\n")[1] ?? "",
     userName,
     userEmail,
     counts,
     clean: counts.total === 0,
     files: lines.filter((line) => !line.startsWith("##")).slice(0, 60),
   }
+}
+
+async function githubRepository(directory: string) {
+  const url = await git(["config", "--local", "--no-includes", "--get", "remote.origin.url"], directory, [0, 1])
+  const repo = parseRemote(url.out)
+  if (!repo) throw new Error("Connect a GitHub repository as this project's origin.")
+  return repo.owner + "/" + repo.name
+}
+
+async function githubTarget(directory: string): Promise<GitHubWorkspace.Target> {
+  const [repository, branch, revision] = await Promise.all([
+    githubRepository(directory),
+    git(["symbolic-ref", "--quiet", "--short", "HEAD"], directory),
+    git(["rev-parse", "--verify", "HEAD^{commit}"], directory),
+  ])
+  return GitHubWorkspace.Target.parse({ repository, branch: branch.out, commit: revision.out })
+}
+
+async function diff(directory: string) {
+  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD"], directory, [0, 1])
+  const args = [
+    "diff",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    ...(head.code === 0 ? ["HEAD"] : ["--cached"]),
+    "--",
+  ]
+  const result = await run("git", args, directory, [0], { publish: false }, 96 * 1024)
+  return { text: result.out, truncated: result.truncated ?? false }
 }
 
 async function commit(directory: string, message: unknown) {
@@ -344,6 +384,60 @@ export const RepoRoutes = lazy(() =>
       const selected = await projectSelection(c)
       const r = await wrap(() => within(selected, status))
       return c.json(r.body, r.ok ? 200 : 400)
+    })
+    .get("/diff", async (c) => {
+      const selected = await projectSelection(c)
+      const result = await wrap(() => within(selected, diff))
+      return c.json(result.body, result.ok ? 200 : 400)
+    })
+    .get("/issues", async (c) => {
+      const selected = await projectSelection(c)
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(30_000)])
+      const result = await wrap(() =>
+        within(selected, async (dir) => GitHubWorkspace.issues(await githubRepository(dir), signal)),
+      )
+      return c.json(result.body, result.ok ? 200 : 400)
+    })
+    .get("/checks", async (c) => {
+      const selected = await projectSelection(c)
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(30_000)])
+      const result = await wrap(() =>
+        within(selected, async (dir) => GitHubWorkspace.checks(await githubTarget(dir), signal)),
+      )
+      return c.json(result.body, result.ok ? 200 : 400)
+    })
+    .post("/draft", async (c) => {
+      const selected = await projectSelection(c)
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(30_000)])
+      const result = await wrap(async () => {
+        const input = GitHubWorkspace.Draft.parse(await c.req.json())
+        assertSafeBranch(input.base)
+        return within(selected, (dir) => GitHubWorkspace.draft(input, () => githubTarget(dir), signal))
+      })
+      return c.json(result.body, result.ok ? 200 : 400)
+    })
+    .post("/init", async (c) => {
+      const selected = await projectSelection(c)
+      const result = await wrap(() =>
+        within(selected, async (dir) => {
+          await git(["init", "--initial-branch=main"], dir)
+          await Project.fromDirectory(dir)
+          return status(dir)
+        }),
+      )
+      return c.json(result.body, result.ok ? 200 : 400)
+    })
+    .post("/branch", async (c) => {
+      const selected = await projectSelection(c)
+      const result = await wrap(async () => {
+        const { branch } = await c.req.json()
+        const name = assertSafeBranch(branch)
+        return within(selected, async (dir) => {
+          await git(["switch", "-c", name], dir)
+          return status(dir)
+        })
+      })
+      return c.json(result.body, result.ok ? 200 : 400)
     })
     .post("/commit", async (c) => {
       let body: { directory?: string; project?: string; projectID?: string; message?: unknown } = {}

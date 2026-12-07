@@ -1,0 +1,92 @@
+.lite-github {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.lite-github header,
+.lite-github .gh-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lite-github h2,
+.lite-github h3,
+.lite-github p {
+  margin: 0;
+}
+.lite-github h2 {
+  font-size: 1.15rem;
+}
+.lite-github h3 {
+  font-size: 0.9rem;
+}
+.lite-github p,
+.lite-github label,
+.lite-github li {
+  font-size: 0.85rem;
+}
+.lite-github section,
+.lite-github .gh-summary,
+.lite-github .gh-list {
+  display: grid;
+  gap: 9px;
+}
+.lite-github section {
+  padding-top: 12px;
+  border-top: 1px solid #84908755;
+}
+.lite-github input,
+.lite-github button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #83928677;
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.lite-github input {
+  width: 100%;
+  background: transparent;
+  box-sizing: border-box;
+}
+.lite-github button {
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.lite-github button:hover:not(:disabled) {
+  background: #9ebba42b;
+}
+.lite-github button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.lite-github .gh-summary {
+  border-left: 3px solid #4c8766;
+  padding-left: 10px;
+}
+.lite-github pre,
+.lite-github .gh-paths {
+  overflow: auto;
+  max-height: 18rem;
+  white-space: pre;
+  font-size: 0.78rem;
+}
+.lite-github .gh-paths {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.lite-github .gh-error {
+  color: #a54632;
+}
+.lite-github details p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.lite-github .gh-confirm {
+  padding: 9px;
+  border: 1px solid #84908775;
+  border-radius: 6px;
+}

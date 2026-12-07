@@ -130,6 +130,8 @@ export function PdfViewer(props: ArtifactRenderProps) {
     let renderFrame = 0
     let scrollFrame = 0
     let lastFitWidth = 0
+    let pendingPage: number | undefined
+    let selectedScrollTop: number | undefined
     let pageNodes: HTMLElement[] = []
     let thumbNodes: HTMLButtonElement[] = []
     let tasks: Array<{ cancel(): void }> = []
@@ -159,7 +161,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
     const renderPages = async () => {
       if (!doc || disposed || !host) return
       const version = ++renderVersion
-      const restorePage = view.currentPage
+      pendingPage = view.currentPage
       cancelTasks()
       setView({ rendering: true, error: undefined })
       host.replaceChildren()
@@ -205,6 +207,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
         frame.append(canvas, label)
         host.appendChild(frame)
         pageNodes.push(frame)
+        if (pendingPage === n) goToPage(n)
 
         let thumbTask: { promise: Promise<void>; cancel(): void } | undefined
         if (thumbnails) {
@@ -253,7 +256,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
 
       if (!disposed && version === renderVersion) {
         setView("rendering", false)
-        goToPage(restorePage)
+        setCurrentPage(view.currentPage)
       }
     }
 
@@ -277,18 +280,23 @@ export function PdfViewer(props: ArtifactRenderProps) {
       const count = view.pages?.shown ?? 1
       const next = Math.max(1, Math.min(count, page))
       const target = pageNodes[next - 1]
-      if (!target || !viewport) return
-      viewport.scrollTo({ top: Math.max(0, target.offsetTop - 12), behavior: "auto" })
+      pendingPage = target ? undefined : next
       setCurrentPage(next)
+      if (!target || !viewport) return
+      const inset = target.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+      viewport.scrollTop += inset - 12
+      selectedScrollTop = viewport.scrollTop
     }
 
     const onScroll = () => {
       cancelAnimationFrame(scrollFrame)
       scrollFrame = requestAnimationFrame(() => {
-        const top = viewport.scrollTop + 24
+        if (pendingPage || selectedScrollTop === viewport.scrollTop) return
+        selectedScrollTop = undefined
+        const top = viewport.getBoundingClientRect().top + 24
         let current = 1
         for (const node of pageNodes) {
-          if (node.offsetTop > top) break
+          if (node.getBoundingClientRect().top > top) break
           current = Number(node.dataset.page ?? current)
         }
         if (current !== view.currentPage) setCurrentPage(current)
@@ -393,7 +401,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
               <button
                 type="button"
                 aria-label="Next page"
-                disabled={view.currentPage >= count().shown}
+                disabled={view.currentPage >= count().rendered}
                 onClick={() => goToPage(view.currentPage + 1)}
               >
                 <span aria-hidden="true">›</span>

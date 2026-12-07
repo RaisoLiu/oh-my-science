@@ -1318,8 +1318,9 @@ export namespace SessionPrompt {
         step = nextStep
         // A command names the subagent that runs it. Older saved definitions
         // may name a retired one; those run on the general data worker.
-        const taskProfile =
-          (await Agent.get(task.agent))?.mode !== "primary" && (await Agent.get(task.agent)) ? task.agent : "data"
+        const selectedAgent = await Agent.get(task.agent)
+        if (!selectedAgent && task.agent.startsWith("lite-")) throw new Error("Unknown workbench role: " + task.agent)
+        const taskProfile = selectedAgent && selectedAgent.mode !== "primary" ? task.agent : "data"
         const taskTool = await TaskTool.init()
         const taskModel = task.model ? await Provider.getModel(task.model.providerID, task.model.modelID) : model
         const source = { messageID: lastUser.id, partID: task.id }
@@ -1369,6 +1370,7 @@ export namespace SessionPrompt {
                 description: task.description,
                 subagent_type: taskProfile,
                 command: task.command,
+                ...(task.reviewTarget ? { reviewTarget: task.reviewTarget } : {}),
               },
               time: {
                 start: Date.now(),
@@ -1380,6 +1382,7 @@ export namespace SessionPrompt {
           description: task.description,
           subagent_type: taskProfile,
           command: task.command,
+          ...(task.reviewTarget ? { reviewTarget: task.reviewTarget } : {}),
         }
         const replayed = part.state.status === "completed" || part.state.status === "error"
         if (!replayed) {
@@ -1403,6 +1406,7 @@ export namespace SessionPrompt {
           callID: part.callID,
           extra: {
             bypassAgentCheck: true,
+            parentAgent: lastUser.agent,
             attachments: task.attachments,
             effort: MessageV2.resolveResearchEffort(lastUser.effort),
             variant: lastUser.variant,

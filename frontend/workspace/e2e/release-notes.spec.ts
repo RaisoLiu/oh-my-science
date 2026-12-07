@@ -64,7 +64,7 @@ for (const viewport of [
     })
     // Release history is external data; the parser, dialog, settings and layout are real.
     await page.route("**/settings/updates/releases", (route) => route.fulfill({ json: releases }))
-    await page.goto("/")
+    await page.goto("/?workspace=classic")
     const dialog = page.getByRole("dialog", { name: /^What's new in/ })
     const body = dialog.getByRole("region", { name: "Release notes", exact: true })
     const footer = dialog.locator(".release-notes__footer")

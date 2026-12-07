@@ -141,7 +141,7 @@ test("create or cancel from empty Workspaces without losing Settings", async ({ 
     (url) => url.pathname === "/project",
     (route) => (empty && route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.continue()),
   )
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   await page.getByRole("button", { name: "Settings", exact: true }).click()
   const settings = page.getByRole("dialog", { name: "Settings", exact: true })
   await settings.getByRole("button", { name: "Workspaces", exact: true }).click()

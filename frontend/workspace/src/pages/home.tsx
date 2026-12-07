@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show, type JSX } from "solid-js"
+import { createMemo, createSignal, onMount, Show, type JSX } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import { useDialog } from "@synsci/ui/context/dialog"
 import { showToast } from "@synsci/ui/toast"
@@ -40,6 +40,11 @@ export default function Home(): JSX.Element {
   const dialog = useDialog()
   const sdk = useGlobalSDK()
   const navigate = useNavigate()
+  onMount(() => {
+    if (platform.platform === "web" && location.pathname === "/" && !location.search && !location.hash) {
+      navigate("/?workspace=classic", { replace: true })
+    }
+  })
   const server = useServer()
   const commands = useCommand()
   const [query, setQuery] = createSignal("")

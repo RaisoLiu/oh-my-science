@@ -1,0 +1,83 @@
+.lite-roles {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.lite-roles header,
+.lite-role-tabs,
+.lite-role-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lite-roles header {
+  justify-content: space-between;
+}
+.lite-roles h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.lite-role-tabs button[aria-pressed="true"],
+.lite-roles button.lite-role-primary {
+  background: #235546;
+  color: #fff;
+  border-color: #235546;
+}
+.lite-roles label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+.lite-roles select,
+.lite-roles input:not([type="checkbox"]),
+.lite-roles textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #bec9c2;
+  padding: 8px 10px;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.lite-roles button {
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid #b9c6bf;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.lite-roles button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lite-roles details {
+  border-block-start: 1px solid #c4cec8;
+  padding-top: 10px;
+}
+.lite-roles summary {
+  cursor: pointer;
+}
+.lite-roles details[open] > *:not(summary) {
+  margin-top: 10px;
+}
+.lite-role-skills {
+  max-height: 180px;
+  overflow: auto;
+}
+.lite-role-skills label {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+}
+.lite-roles p {
+  margin: 0;
+  font-size: 0.86rem;
+}
+.lite-roles [role="alert"] {
+  color: #9d3630;
+}

@@ -7,7 +7,7 @@ test("global model state mounts on home and project routes without requiring SDK
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
 
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible()
 
   await gotoSession()

@@ -2,14 +2,14 @@ import { test, expect } from "./fixtures"
 import { serverName } from "./utils"
 
 test("home renders and shows core entrypoints", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
 
   await expect(page.getByRole("button", { name: /new project/i }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: serverName })).toBeVisible()
 })
 
 test("server picker dialog opens from home", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
 
   const trigger = page.getByRole("button", { name: serverName })
   await expect(trigger).toBeVisible()
@@ -21,7 +21,7 @@ test("server picker dialog opens from home", async ({ page }) => {
 })
 
 test("keyboard help opens and closes accessibly", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/?workspace=classic")
   await expect(page.getByRole("button", { name: serverName })).toBeVisible()
   const trigger = page.getByRole("button", { name: "Settings", exact: true })
   await trigger.focus()
