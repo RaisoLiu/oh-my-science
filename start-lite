@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+workspace="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+binary="$workspace/backend/cli/dist/@synsci/openscience-linux-x64/bin/openscience"
+if [[ ! -x "$binary" ]]; then
+  echo 'Build the Linux binary in backend/cli with bun run script/build.ts --single --skip-install.' >&2
+  exit 1
+fi
+exec "$binary" serve --port "${OPENSCIENCE_LITE_PORT:-4096}"

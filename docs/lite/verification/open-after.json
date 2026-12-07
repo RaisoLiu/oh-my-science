@@ -1,0 +1,314 @@
+{
+  "browser": "159.0.8154.6",
+  "constrained": false,
+  "samples": 30,
+  "summary": {
+    "firstPaintMs": {
+      "count": 30,
+      "p50": 40,
+      "p95": 56
+    },
+    "composerMs": {
+      "count": 30,
+      "p50": 32,
+      "p95": 42
+    },
+    "bytes": {
+      "count": 30,
+      "p50": 92194,
+      "p95": 92194
+    },
+    "requests": {
+      "count": 30,
+      "p50": 8,
+      "p95": 8
+    },
+    "longTasks": {
+      "count": 30,
+      "p50": 0,
+      "p95": 0
+    },
+    "blockingMs": {
+      "count": 30,
+      "p50": 0,
+      "p95": 0
+    },
+    "catalogRequests": {
+      "count": 30,
+      "p50": 0,
+      "p95": 0
+    }
+  },
+  "rows": [
+    {
+      "firstPaintMs": 80,
+      "composerMs": 70,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 28,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 35,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 30,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 52,
+      "composerMs": 41,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 33,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 30,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 52,
+      "composerMs": 42,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 36,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 56,
+      "composerMs": 42,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 33,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 25,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 27,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 31,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 31,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 30,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 32,
+      "composerMs": 25,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 48,
+      "composerMs": 42,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 28,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 31,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 36,
+      "composerMs": 25,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 48,
+      "composerMs": 36,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 48,
+      "composerMs": 37,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 34,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 44,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    },
+    {
+      "firstPaintMs": 40,
+      "composerMs": 32,
+      "bytes": 92194,
+      "requests": 8,
+      "longTasks": 0,
+      "blockingMs": 0,
+      "catalogRequests": 0
+    }
+  ]
+}

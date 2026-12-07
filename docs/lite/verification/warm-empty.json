@@ -1,0 +1,267 @@
+{
+  "browser": "159.0.8154.6",
+  "summary": {
+    "classic": {
+      "samples": 30,
+      "min": 113,
+      "p50": 129,
+      "p95": 175,
+      "max": 197,
+      "distinctHistories": [1]
+    },
+    "lite": {
+      "samples": 30,
+      "min": 42,
+      "p50": 61,
+      "p95": 84,
+      "max": 96,
+      "distinctHistories": [1]
+    }
+  },
+  "results": {
+    "classic": [
+      {
+        "milliseconds": 175,
+        "histories": 1
+      },
+      {
+        "milliseconds": 128,
+        "histories": 1
+      },
+      {
+        "milliseconds": 152,
+        "histories": 1
+      },
+      {
+        "milliseconds": 145,
+        "histories": 1
+      },
+      {
+        "milliseconds": 122,
+        "histories": 1
+      },
+      {
+        "milliseconds": 148,
+        "histories": 1
+      },
+      {
+        "milliseconds": 128,
+        "histories": 1
+      },
+      {
+        "milliseconds": 197,
+        "histories": 1
+      },
+      {
+        "milliseconds": 154,
+        "histories": 1
+      },
+      {
+        "milliseconds": 126,
+        "histories": 1
+      },
+      {
+        "milliseconds": 136,
+        "histories": 1
+      },
+      {
+        "milliseconds": 142,
+        "histories": 1
+      },
+      {
+        "milliseconds": 130,
+        "histories": 1
+      },
+      {
+        "milliseconds": 138,
+        "histories": 1
+      },
+      {
+        "milliseconds": 135,
+        "histories": 1
+      },
+      {
+        "milliseconds": 144,
+        "histories": 1
+      },
+      {
+        "milliseconds": 118,
+        "histories": 1
+      },
+      {
+        "milliseconds": 135,
+        "histories": 1
+      },
+      {
+        "milliseconds": 117,
+        "histories": 1
+      },
+      {
+        "milliseconds": 129,
+        "histories": 1
+      },
+      {
+        "milliseconds": 126,
+        "histories": 1
+      },
+      {
+        "milliseconds": 128,
+        "histories": 1
+      },
+      {
+        "milliseconds": 125,
+        "histories": 1
+      },
+      {
+        "milliseconds": 133,
+        "histories": 1
+      },
+      {
+        "milliseconds": 122,
+        "histories": 1
+      },
+      {
+        "milliseconds": 124,
+        "histories": 1
+      },
+      {
+        "milliseconds": 113,
+        "histories": 1
+      },
+      {
+        "milliseconds": 136,
+        "histories": 1
+      },
+      {
+        "milliseconds": 123,
+        "histories": 1
+      },
+      {
+        "milliseconds": 117,
+        "histories": 1
+      }
+    ],
+    "lite": [
+      {
+        "milliseconds": 96,
+        "histories": 1
+      },
+      {
+        "milliseconds": 71,
+        "histories": 1
+      },
+      {
+        "milliseconds": 65,
+        "histories": 1
+      },
+      {
+        "milliseconds": 81,
+        "histories": 1
+      },
+      {
+        "milliseconds": 84,
+        "histories": 1
+      },
+      {
+        "milliseconds": 77,
+        "histories": 1
+      },
+      {
+        "milliseconds": 61,
+        "histories": 1
+      },
+      {
+        "milliseconds": 58,
+        "histories": 1
+      },
+      {
+        "milliseconds": 58,
+        "histories": 1
+      },
+      {
+        "milliseconds": 46,
+        "histories": 1
+      },
+      {
+        "milliseconds": 62,
+        "histories": 1
+      },
+      {
+        "milliseconds": 44,
+        "histories": 1
+      },
+      {
+        "milliseconds": 68,
+        "histories": 1
+      },
+      {
+        "milliseconds": 56,
+        "histories": 1
+      },
+      {
+        "milliseconds": 57,
+        "histories": 1
+      },
+      {
+        "milliseconds": 70,
+        "histories": 1
+      },
+      {
+        "milliseconds": 57,
+        "histories": 1
+      },
+      {
+        "milliseconds": 43,
+        "histories": 1
+      },
+      {
+        "milliseconds": 54,
+        "histories": 1
+      },
+      {
+        "milliseconds": 47,
+        "histories": 1
+      },
+      {
+        "milliseconds": 60,
+        "histories": 1
+      },
+      {
+        "milliseconds": 42,
+        "histories": 1
+      },
+      {
+        "milliseconds": 64,
+        "histories": 1
+      },
+      {
+        "milliseconds": 52,
+        "histories": 1
+      },
+      {
+        "milliseconds": 67,
+        "histories": 1
+      },
+      {
+        "milliseconds": 74,
+        "histories": 1
+      },
+      {
+        "milliseconds": 50,
+        "histories": 1
+      },
+      {
+        "milliseconds": 68,
+        "histories": 1
+      },
+      {
+        "milliseconds": 70,
+        "histories": 1
+      },
+      {
+        "milliseconds": 83,
+        "histories": 1
+      }
+    ]
+  }
+}

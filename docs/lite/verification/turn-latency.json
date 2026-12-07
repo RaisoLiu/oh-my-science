@@ -1,0 +1,156 @@
+{
+  "browser": "159.0.8154.6",
+  "samples": 30,
+  "rows": [
+    {
+      "feedbackMs": 30,
+      "acceptedToTextMs": 96,
+      "textToPaintMs": 25
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 51,
+      "textToPaintMs": 32
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 65,
+      "textToPaintMs": 17
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 58,
+      "textToPaintMs": 25
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 78,
+      "textToPaintMs": 21
+    },
+    {
+      "feedbackMs": 31,
+      "acceptedToTextMs": 73,
+      "textToPaintMs": 26
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 71,
+      "textToPaintMs": 25
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 85,
+      "textToPaintMs": 31
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 78,
+      "textToPaintMs": 23
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 84,
+      "textToPaintMs": 30
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 89,
+      "textToPaintMs": 22
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 82,
+      "textToPaintMs": 20
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 96,
+      "textToPaintMs": 20
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 106,
+      "textToPaintMs": 27
+    },
+    {
+      "feedbackMs": 31,
+      "acceptedToTextMs": 92,
+      "textToPaintMs": 19
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 96,
+      "textToPaintMs": 19
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 102,
+      "textToPaintMs": 21
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 111,
+      "textToPaintMs": 21
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 97,
+      "textToPaintMs": 19
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 101,
+      "textToPaintMs": 37
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 147,
+      "textToPaintMs": 19
+    },
+    {
+      "feedbackMs": 31,
+      "acceptedToTextMs": 128,
+      "textToPaintMs": 20
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 125,
+      "textToPaintMs": 20
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 129,
+      "textToPaintMs": 21
+    },
+    {
+      "feedbackMs": 30,
+      "acceptedToTextMs": 132,
+      "textToPaintMs": 22
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 137,
+      "textToPaintMs": 33
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 137,
+      "textToPaintMs": 29
+    },
+    {
+      "feedbackMs": 31,
+      "acceptedToTextMs": 137,
+      "textToPaintMs": 30
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 140,
+      "textToPaintMs": 30
+    },
+    {
+      "feedbackMs": 32,
+      "acceptedToTextMs": 168,
+      "textToPaintMs": 36
+    }
+  ]
+}

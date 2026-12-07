@@ -1,3 +1,27 @@
+# oh-my-science
+
+基於 [OpenScience](https://github.com/synthetic-sciences/openscience) 的輕量 Web 工作區。首頁可以直接打字，第一次送出時才需要建立專案。主對話、具名子代理與 reviewer 可以分別使用 Codex 訂閱或 OpenAI 相容模型，並設定各自的推理強度與 skills。
+
+## 啟動輕量版
+
+以下命令適用於 Linux x86-64。請先安裝 Bun 1.3.14、Git 和 bubblewrap（`bwrap`）。
+
+```bash
+git clone https://github.com/RaisoLiu/oh-my-science.git
+cd oh-my-science
+bun install --frozen-lockfile
+(cd backend/cli && OPENSCIENCE_CHANNEL=lite bun run script/build.ts --single --skip-install)
+./start-lite
+```
+
+開啟 [本機工作區](http://127.0.0.1:4096/)，從「角色設定 → 新增模型連線」登入 Codex，或填入本機模型的 API 位址。Ollama 預設位址是 `http://localhost:11434/v1`。從「技能與規則」可登錄技能目錄；「檔案」可預覽 PNG、PDF 和含圖片的 Markdown；「GitHub」可檢視變更、提交、推送及建立草稿 PR。
+
+[測試結果與截圖](docs/lite/verification/README.md) · [設計文件](docs/lite/design.md) · [工作區操作說明](frontend/docs/src/content/openscience/workspace.mdx)
+
+![輕量工作區首次開啟](docs/lite/verification/first-open.png)
+
+## 上游 OpenScience
+
 <div align="center">
 
 <img src="assets/wordmark.svg" alt="OpenScience" width="420">

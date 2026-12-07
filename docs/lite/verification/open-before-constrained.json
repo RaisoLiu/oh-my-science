@@ -1,0 +1,116 @@
+{
+  "browser": "159.0.8154.6",
+  "constrained": true,
+  "samples": 8,
+  "summary": {
+    "firstPaintMs": {
+      "count": 8,
+      "p50": 2256,
+      "p95": 2284
+    },
+    "composerMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null
+    },
+    "bytes": {
+      "count": 8,
+      "p50": 2170980,
+      "p95": 2170980
+    },
+    "requests": {
+      "count": 8,
+      "p50": 29,
+      "p95": 29
+    },
+    "longTasks": {
+      "count": 8,
+      "p50": 1,
+      "p95": 1
+    },
+    "blockingMs": {
+      "count": 8,
+      "p50": 179,
+      "p95": 182
+    },
+    "catalogRequests": {
+      "count": 8,
+      "p50": 1,
+      "p95": 1
+    }
+  },
+  "rows": [
+    {
+      "firstPaintMs": 1760,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 180,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2256,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 178,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2256,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 179,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2284,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 182,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2244,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 179,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2276,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 179,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2280,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 181,
+      "catalogRequests": 1
+    },
+    {
+      "firstPaintMs": 2248,
+      "composerMs": null,
+      "bytes": 2170980,
+      "requests": 29,
+      "longTasks": 1,
+      "blockingMs": 180,
+      "catalogRequests": 1
+    }
+  ]
+}
