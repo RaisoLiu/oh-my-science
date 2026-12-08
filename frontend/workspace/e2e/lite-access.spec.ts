@@ -19,12 +19,14 @@ test("Lite YOLO applies to one project, survives reload and can be turned off", 
   await select.selectOption("full")
   await expect(page.getByText(/paid compute|paid tools/i)).toHaveCount(0)
   await expect.poll(() => read(owner)).toMatchObject({ mode: "full", sandbox: { enabled: false } })
+  await expect(page.locator(".lite-access-value")).toHaveText("YOLO")
   await page.reload()
   await expect(select).toHaveValue("full")
   await page.screenshot({ path: info.outputPath("lite-yolo.png") })
   expect(await read(other)).toMatchObject({ mode: separate.mode, revision: separate.revision })
   await select.selectOption("ask")
   await expect.poll(() => read(owner)).toMatchObject({ mode: "ask", sandbox: { enabled: true } })
+  await expect(page.locator(".lite-access-value")).toHaveText("Always ask")
 })
 
 test("Lite approves or denies real tool requests and preserves the explicit read policy under YOLO", async ({

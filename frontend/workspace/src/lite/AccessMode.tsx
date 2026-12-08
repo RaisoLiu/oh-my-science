@@ -1,10 +1,12 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ProjectAccessGetResponse } from "@synsci/sdk/v2/client"
+import { LiteIcon } from "@synsci/ui/lite-icon"
 import { failure, json, type ProjectApi } from "./api"
 
 type Mode = ProjectAccessGetResponse["mode"]
 const labels: Record<Mode, string> = { ask: "Ask every time", approve: "Ask for high-risk actions", full: "YOLO" }
+const compact: Record<Mode, string> = { ask: "Always ask", approve: "Ask on risk", full: "YOLO" }
 
 export default function AccessMode(props: { api: ProjectApi; projectID: string }) {
   return (
@@ -67,9 +69,15 @@ function ProjectMode(props: { api: ProjectApi; id: string }) {
     window.removeEventListener("focus", refresh)
   })
   return (
-    <div class="lite-access" data-testid="lite-access">
-      <label>
-        Project access
+    <>
+      <label class="lite-access" data-testid="lite-access" title="Project access">
+        <span class="lite-access-label">Project access</span>
+        <span class="lite-access-value" aria-hidden="true">
+          <Show when={status()?.requestedMode} keyed fallback="Loading…">
+            {(mode) => compact[mode]}
+          </Show>
+          <LiteIcon name="ChevronDown" />
+        </span>
         <select
           aria-label="Project access"
           disabled={!status() || ui.busy}
@@ -92,17 +100,20 @@ function ProjectMode(props: { api: ProjectApi; id: string }) {
       <Show when={status()}>
         {(current) => (
           <Show when={current().mode !== current().requestedMode}>
-            <span role="status">
+            <span class="lite-access-feedback" role="status">
               Project trust or an administrator policy sets effective access to {labels[current().mode]}.
             </span>
           </Show>
         )}
       </Show>
       <Show when={ui.error}>
-        <span role="alert" class="lite-warning">
-          {ui.error} <button onClick={() => void refresh()}>Reload permissions</button>
+        <span role="alert" class="lite-access-feedback lite-warning">
+          {ui.error}{" "}
+          <button type="button" onClick={() => void refresh()}>
+            Reload permissions
+          </button>
         </span>
       </Show>
-    </div>
+    </>
   )
 }

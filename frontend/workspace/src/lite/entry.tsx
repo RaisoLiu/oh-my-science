@@ -108,6 +108,7 @@ function App() {
     return p && projectApi(p)
   })
   const session = createMemo(() => state.sessions.find((s) => s.id === state.sessionID))
+  const conversationTitle = () => session()?.title || "New conversation"
   const advanced = () => {
     const panel = state.panel
     return panel === "settings" || panel === "projects" || panel === "tools" ? panel : undefined
@@ -193,6 +194,7 @@ function App() {
   let textarea!: HTMLTextAreaElement
   let transcript!: HTMLDivElement
   let shell!: HTMLDivElement
+  let drawerHeading!: HTMLDivElement
   let conversation!: HTMLElement
   let follow = true
   let generation = 0
@@ -655,19 +657,23 @@ function App() {
         </footer>
       </aside>
       <main ref={conversation} class="lite-main" id="lite-conversation">
-        <div class="lite-top">
+        <header class="lite-top">
           <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="Open navigation">
             ☰
           </button>
-          <span class="lite-breadcrumb">
+          <div class="lite-breadcrumb">
             <LiteIcon name="Folder" />
-            {project()?.name || "Workspace"} <i>/</i> Main conversation
-          </span>
+            <span class="lite-project-name" title={project()?.name}>
+              {project()?.name || "Workspace"}
+            </span>
+            <i aria-hidden="true">/</i>
+            <h1 title={conversationTitle()}>{conversationTitle()}</h1>
+          </div>
           <span class="lite-state" data-testid="lite-status" role="status">
             <b classList={{ busy: state.sending || !!state.run }} />
             {state.sending && !state.run ? "Sending" : state.status}
           </span>
-        </div>
+        </header>
         <Show when={openTabs().length > 1 || (openTabs().length && !state.sessionID)}>
           <div class="lite-session-tabs">
             <Suspense>
@@ -695,16 +701,6 @@ function App() {
             </Suspense>
           </div>
         </Show>
-        <div class="lite-heading">
-          <div>
-            <span class="lite-context">Research workspace</span>
-            <h1>{session()?.title || "New conversation"}</h1>
-          </div>
-          <button class="lite-roles-shortcut" title="Configure roles and models" onClick={() => openPanel("roles")}>
-            <LiteIcon name="Settings" />
-            Model
-          </button>
-        </div>
         <div
           class="lite-scroll"
           ref={transcript}
@@ -806,7 +802,12 @@ function App() {
               }}
             />
             <div class="lite-compose-actions">
-              <button type="button" class="lite-model" onClick={() => openPanel("roles")}>
+              <button
+                type="button"
+                class="lite-model"
+                title="Configure roles and models"
+                onClick={() => openPanel("roles")}
+              >
                 <LiteIcon name="Cpu" />
                 <span>
                   {state.profile?.modelID || "Main model"}
@@ -814,6 +815,13 @@ function App() {
                 </span>
                 <LiteIcon name="ChevronDown" />
               </button>
+              <Show when={api()}>
+                {(a) => (
+                  <Suspense>
+                    <AccessMode api={a()} projectID={state.projectID} />
+                  </Suspense>
+                )}
+              </Show>
               <span
                 class="lite-speed-meter"
                 data-testid="lite-speed-meter"
@@ -847,13 +855,6 @@ function App() {
               </div>
             </div>
           </form>
-          <Show when={api()}>
-            {(a) => (
-              <Suspense>
-                <AccessMode api={a()} projectID={state.projectID} />
-              </Suspense>
-            )}
-          </Show>
         </div>
       </main>
       <Show when={state.panel}>
@@ -869,7 +870,9 @@ function App() {
               </Suspense>
             </Show>
             <header>
-              <h2>{panels[panel()]}</h2>
+              <div class="lite-drawer-heading" ref={drawerHeading}>
+                <h2>{panels[panel()]}</h2>
+              </div>
               <button
                 aria-label="Close panel"
                 onClick={() => {
@@ -918,6 +921,7 @@ function App() {
                               <Show when={!state.resolvingFile} fallback={<p>Opening file…</p>}>
                                 <Files
                                   api={a()}
+                                  heading={drawerHeading}
                                   directory={project()!.worktree}
                                   sessionID={state.fileOwner || state.sessionID || undefined}
                                   scope={state.fileScope}

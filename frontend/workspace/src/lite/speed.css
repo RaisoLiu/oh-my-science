@@ -1,5 +1,5 @@
 .lite-compose-actions > .lite-speed-meter {
-  flex-shrink: 0;
+  grid-area: speed;
   margin-left: 0;
   padding: 3px 7px;
   border: 1px solid var(--rule);

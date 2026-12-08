@@ -80,7 +80,15 @@ test("worker history loads only when its row opens", async ({ page }) => {
 test("project Markdown resolves inline PNG and PDF previews reach the third page", async ({ page }, info) => {
   const project = (await createSdk().global.project.create({ name: "Lite reports" })).data!
   const sdk = createSdk(project.worktree)
-  const session = (await sdk.session.create({ title: "報告與圖表" })).data!
+  const session = (await sdk.session.create({ title: "Review the conference manuscript and figure captions" })).data!
+  await sdk.session.prompt(
+    {
+      sessionID: session.id,
+      noReply: true,
+      parts: [{ type: "text", text: "Open the manuscript so I can compare the figure captions on page 3." }],
+    },
+    { throwOnError: true },
+  )
   const reports = path.join(project.worktree, "reports")
   await mkdir(path.join(reports, "figures"), { recursive: true })
   const repo = fileURLToPath(new URL("../../../", import.meta.url))
@@ -95,6 +103,13 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
     `# Observation report\n\n![Sample plot](./figures/a%20b.png)\n\n[Read the PDF](${pathToFileURL(pdf).pathname})\n`,
   )
   await page.goto(`/lite?project=${project.id}&session=${session.id}`)
+  const title = page.getByRole("main").locator("header").getByRole("heading", { name: session.title, exact: true })
+  await expect(title).toHaveAttribute("title", session.title)
+  const access = page.locator("form").getByRole("combobox", { name: "Project access" })
+  await expect(access).toBeEnabled()
+  await access.selectOption("full")
+  await expect(access).toHaveValue("full")
+  await expect(page.locator(".lite-access-value")).toHaveText("YOLO")
   await page.getByRole("button", { name: "Files", exact: true }).click()
   await page.getByRole("button", { name: "reports", exact: true }).click()
   await page.getByRole("button", { name: "summary.md", exact: true }).click()
@@ -107,18 +122,34 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   await page.getByText("Read the PDF", { exact: true }).click()
   const viewer = page.getByRole("complementary", { name: "Files", exact: true })
   const body = viewer.locator('[data-slot="pdf-body"]')
-  await expect(viewer.getByRole("heading", { name: path.basename(pdf) })).toBeVisible()
-  const gap = () =>
-    body.evaluate((el) =>
-      Math.round(el.closest("aside")!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom),
-    )
+  const header = viewer.locator("header").filter({ hasText: path.basename(pdf) })
+  const name = header.getByRole("heading", { name: path.basename(pdf) })
+  const footer = viewer.locator("footer")
+  const next = footer.getByRole("button", { name: "Next page" })
+  await expect(name).toBeVisible()
+  await expect(next).toBeEnabled()
   for (const viewport of [
     { width: 1859, height: 1024 },
     { width: 390, height: 750 },
   ]) {
     await page.setViewportSize(viewport)
-    await expect.poll(gap).toBeLessThanOrEqual(18)
-    expect(await gap()).toBeGreaterThanOrEqual(0)
+    const bar = (await header.boundingBox())!
+    for (const control of [
+      name,
+      header.getByRole("button", { name: /Files/i }),
+      header.getByRole("button", { name: "Download" }),
+      header.getByRole("button", { name: "Close panel" }),
+    ]) {
+      const box = (await control.boundingBox())!
+      expect(Math.abs(box.y + box.height / 2 - (bar.y + bar.height / 2))).toBeLessThan(3)
+      expect(box.x).toBeGreaterThanOrEqual(bar.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+    }
+    const pages = (await body.boundingBox())!
+    const bottom = (await footer.boundingBox())!
+    expect(pages.y - bar.y - bar.height).toBeLessThanOrEqual(16)
+    expect(Math.abs(pages.y + pages.height - bottom.y)).toBeLessThanOrEqual(1)
+    expect(viewport.height - bottom.y - bottom.height).toBeLessThanOrEqual(18)
   }
   await page.setViewportSize({ width: 1600, height: 950 })
   await expect(viewer).not.toContainText(project.worktree)
@@ -126,7 +157,8 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   expect(
     await viewer.locator("[title]").evaluateAll((els) => els.map((el) => el.getAttribute("title")).join(" ")),
   ).not.toMatch(/\/file\/raw|raw\?path=|%2F/i)
-  const next = page.getByRole("button", { name: "Next page" })
+  await footer.getByRole("button", { name: "Zoom in" }).click()
+  await footer.getByRole("button", { name: "Fit page width", exact: true }).click()
   await expect(next).toBeEnabled()
   await next.click()
   await expect(page.locator(".pdf-viewer-page-status strong")).toHaveText("2")
@@ -142,4 +174,12 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   await download.saveAs(saved)
   expect(await readFile(saved)).toEqual(await readFile(pdf))
   await expect(next).toBeVisible()
+  await header.getByRole("button", { name: /Files/i }).click()
+  await expect(viewer.getByRole("button", { name: path.basename(pdf), exact: true })).toBeVisible()
+  await viewer.getByRole("button", { name: "Close panel" }).click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expect(title).toBeVisible()
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expect(title).toHaveAttribute("title", session.title)
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeInViewport()
 })

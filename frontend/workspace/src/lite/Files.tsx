@@ -1,14 +1,22 @@
 import { createResource, ErrorBoundary, For, lazy, Match, Show, Suspense, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
+import { Portal } from "solid-js/web"
 import { getDirectory, getFilename } from "@synsci/util/path"
+import { FileChromeProvider, useFileChrome } from "@/atlas/file-chrome"
 import { localPathRoot, normalizeLocalPath, relativeLocalPath } from "@/utils/local-path"
 import type { ProjectApi } from "./api"
 
 const Markdown = lazy(() => import("./Markdown"))
 const Pdf = lazy(() => import("@/science/renderers/documents/PdfViewer").then((m) => ({ default: m.PdfViewer })))
 
+function PdfFooter() {
+  const chrome = useFileChrome()
+  return <footer class="lite-pdf-footer" aria-label="PDF controls" ref={(el) => chrome?.setSlot(el)} />
+}
+
 export default function Files(props: {
   api: ProjectApi
+  heading: HTMLElement
   directory: string
   sessionID?: string
   scope: "project" | "session"
@@ -134,13 +142,22 @@ export default function Files(props: {
           </>
         }
       >
-        <div class="lite-crumb">
-          <button onClick={() => browse(normalizeLocalPath(getDirectory(props.path)))}>← Files</button>
-          <button type="button" onClick={download}>
-            Download
-          </button>
-        </div>
-        <h3 class="lite-filename">{name()}</h3>
+        <Portal mount={props.heading}>
+          <div class="lite-preview-heading">
+            <button type="button" onClick={() => browse(normalizeLocalPath(getDirectory(props.path)))}>
+              ← Files
+            </button>
+            <Show when={extension() === "pdf"}>
+              <span class="lite-file-kind">PDF</span>
+            </Show>
+            <h2 class="lite-filename" title={name()}>
+              {name()}
+            </h2>
+            <button type="button" onClick={download}>
+              Download
+            </button>
+          </div>
+        </Portal>
         <Show when={props.path} keyed>
           {(_path) => (
             <ErrorBoundary fallback={<p role="alert">This file could not be previewed.</p>}>
@@ -157,7 +174,10 @@ export default function Files(props: {
                     </button>
                   </Match>
                   <Match when={extension() === "pdf"}>
-                    <Pdf kind="pdf" filename={name()} data={{ url: raw(true), maxPages: 40 }} />
+                    <FileChromeProvider>
+                      <Pdf kind="pdf" filename={name()} data={{ url: raw(true), maxPages: 40 }} />
+                      <PdfFooter />
+                    </FileChromeProvider>
                   </Match>
                   <Match when={content()}>
                     {(data) => (

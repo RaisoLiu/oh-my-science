@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite puts the conversation title in the top bar and project access inside the composer. File previews use one header, with PDF page and zoom controls below the document.
+
 - Lite PDF previews fill the available height. Files shows the filename and offers a **Download** button for the original file.
 
 - Lite lets you adjust the split between the conversation and Files, and send follow-up messages while a reply is running.
