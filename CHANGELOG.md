@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite PDF previews fill the available height. Files shows the filename and offers a **Download** button for the original file.
+
 - Lite lets you adjust the split between the conversation and Files, and send follow-up messages while a reply is running.
 
 - Lite opens in English with a hover- and keyboard-expandable icon rail. Project access switches to YOLO immediately, and the composer displays output speed during and after replies.

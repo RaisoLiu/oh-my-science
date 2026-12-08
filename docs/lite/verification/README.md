@@ -1,5 +1,9 @@
 # OpenScience Lite 實測紀錄
 
+## PDF 預覽與下載
+
+在桌面與手機尺寸開啟多頁 PDF，確認預覽捲動區延伸到面板底部，並能翻到第三頁。測試從 Markdown 開啟指向主機絕對路徑的 PDF，檢查畫面和工具提示，並逐位元組比對下載檔案與原檔。[PDF 預覽實測截圖](pdf-files-download.png)
+
 ## 調整檔案預覽與傳送補充訊息
 
 37 個 Lite Chromium 測試通過。拖曳 Files 分隔線會同步調整對話和 Markdown 預覽，重新整理後仍保留比例。[調整 Files 寬度](lite-files-split.png)

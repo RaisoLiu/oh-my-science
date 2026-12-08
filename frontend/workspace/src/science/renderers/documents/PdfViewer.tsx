@@ -89,12 +89,13 @@ interface PdfLib {
   GlobalWorkerOptions: { workerSrc: string }
 }
 
-export function PdfViewer(props: ArtifactRenderProps) {
+export function PdfViewer(props: ArtifactRenderProps & { filename?: string }) {
   let shell!: HTMLElement
   let viewport!: HTMLDivElement
   let host!: HTMLDivElement
   let thumbHost!: HTMLElement
   const cfg = normalize(props.data)
+  const sourceLabel = () => (props.filename ? undefined : cfg.url?.split(/[?#]/, 1)[0]?.split("/").pop())
   const hasSource = Boolean(cfg.url || cfg.bytes || cfg.base64)
   const [view, setView] = createStore<PdfViewState>({
     status: hasSource ? "Loading PDF…" : "",
@@ -341,10 +342,12 @@ export function PdfViewer(props: ArtifactRenderProps) {
           requestRender()
         } catch (cause) {
           if (disposed) return
+          const message = cause instanceof Error ? cause.message : String(cause)
+          const filename = props.filename
           setView({
             status: "",
             rendering: false,
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: filename && cfg.url ? message.replaceAll(cfg.url, () => filename) : message,
           })
         }
       })()
@@ -366,6 +369,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
     <section
       ref={shell}
       class="pdf-viewer"
+      aria-label={props.filename}
       data-component="science-pdf"
       style={{ height: props.height ? `${props.height}px` : undefined }}
     >
@@ -374,9 +378,7 @@ export function PdfViewer(props: ArtifactRenderProps) {
           <header class="pdf-viewer-toolbar" data-slot="pdf-header">
             <div class="pdf-viewer-title">
               <strong>PDF</strong>
-              <Show when={cfg.url}>
-                <span title={cfg.url}>{cfg.url?.split("/").pop()}</span>
-              </Show>
+              <Show when={sourceLabel()}>{(label) => <span title={label()}>{label()}</span>}</Show>
             </div>
             {controls}
           </header>

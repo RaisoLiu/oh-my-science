@@ -1,7 +1,8 @@
 import { createResource, ErrorBoundary, For, lazy, Match, Show, Suspense, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
+import { getDirectory, getFilename } from "@synsci/util/path"
+import { localPathRoot, normalizeLocalPath, relativeLocalPath } from "@/utils/local-path"
 import type { ProjectApi } from "./api"
-import { failure } from "./api"
 
 const Markdown = lazy(() => import("./Markdown"))
 const Pdf = lazy(() => import("@/science/renderers/documents/PdfViewer").then((m) => ({ default: m.PdfViewer })))
@@ -29,11 +30,22 @@ export default function Files(props: {
     async ([api, path, sessionID]) =>
       (await (await api.client()).file.list({ path: path || ".", sessionID }, { throwOnError: true })).data,
   )
-  const name = () => props.path?.split("/").pop() ?? ""
+  const name = () => getFilename(props.path)
+  const folderLabel = () => {
+    const relative = relativeLocalPath(state.folder, state.root || props.directory)
+    return localPathRoot(relative) ? getFilename(relative) : relative
+  }
   const extension = () => name().split(".").pop()?.toLowerCase()
   const isImage = () => ["png", "jpg", "jpeg", "gif", "webp", "avif"].includes(extension() ?? "")
   const isMarkdown = () => ["md", "markdown", "mdown"].includes(extension() ?? "")
-  const raw = () => props.api.request.url("/file/raw", { path: props.path, sessionID: session(), inline: true })
+  const raw = (inline: boolean) =>
+    props.api.request.url("/file/raw", { path: props.path, sessionID: session(), inline })
+  function download() {
+    const link = document.createElement("a")
+    link.href = raw(false)
+    link.download = name()
+    link.click()
+  }
   const [content] = createResource(
     () => (props.path && !isImage() && extension() !== "pdf" ? ([props.api, props.path, session()] as const) : null),
     async ([api, path, sessionID]) =>
@@ -73,21 +85,23 @@ export default function Files(props: {
                   onChange={(e) => chooseSource("project", e.currentTarget.value)}
                 >
                   <option value="">Choose folder</option>
-                  <For each={grants()}>{(grant) => <option value={grant.path}>{grant.path}</option>}</For>
+                  <For each={grants()}>
+                    {(grant) => <option value={grant.path}>{getFilename(grant.path) || "Root folder"}</option>}
+                  </For>
                 </select>
               </label>
             </Show>
             <div class="lite-crumb">
               <button onClick={() => browse(state.root)}>Root folder</button>
-              <Show when={state.folder && state.folder !== state.root}>
-                <span> / {state.folder.slice(state.root.length).replace(/^\//, "")}</span>
-                <button onClick={() => browse(state.folder.split("/").slice(0, -1).join("/"))}>Up one level</button>
+              <Show when={folderLabel()}>
+                <span> / {folderLabel()}</span>
+                <button onClick={() => browse(normalizeLocalPath(getDirectory(state.folder)))}>Up one level</button>
               </Show>
             </div>
             <ErrorBoundary
-              fallback={(err, reset) => (
+              fallback={(_, reset) => (
                 <div role="alert">
-                  {failure(err)}{" "}
+                  This folder could not be read.{" "}
                   <button
                     onClick={() => {
                       void refetch()
@@ -121,16 +135,15 @@ export default function Files(props: {
         }
       >
         <div class="lite-crumb">
-          <button onClick={() => browse(props.path?.split("/").slice(0, -1).join("/") ?? "")}>← Files</button>
-          <a href={raw()} target="_blank" rel="noopener noreferrer">
-            Open original ↗
-          </a>
+          <button onClick={() => browse(normalizeLocalPath(getDirectory(props.path)))}>← Files</button>
+          <button type="button" onClick={download}>
+            Download
+          </button>
         </div>
         <h3 class="lite-filename">{name()}</h3>
-        <p class="lite-filepath">{props.path}</p>
         <Show when={props.path} keyed>
           {(_path) => (
-            <ErrorBoundary fallback={(err) => <p role="alert">{failure(err)}</p>}>
+            <ErrorBoundary fallback={<p role="alert">This file could not be previewed.</p>}>
               <Suspense fallback={<p>Loading preview…</p>}>
                 <Switch>
                   <Match when={isImage()}>
@@ -140,15 +153,15 @@ export default function Files(props: {
                       aria-label="Toggle image zoom"
                       onClick={() => set("zoom", !state.zoom)}
                     >
-                      <img src={raw()} alt={name()} />
+                      <img src={raw(true)} alt={name()} />
                     </button>
                   </Match>
                   <Match when={extension() === "pdf"}>
-                    <Pdf kind="pdf" data={{ url: raw(), maxPages: 40 }} />
+                    <Pdf kind="pdf" filename={name()} data={{ url: raw(true), maxPages: 40 }} />
                   </Match>
                   <Match when={content()}>
                     {(data) => (
-                      <Show when={data().encoding !== "base64"} fallback={<p>Use the link above to open this file.</p>}>
+                      <Show when={data().encoding !== "base64"} fallback={<p>Download this file to view it.</p>}>
                         <Show when={isMarkdown()} fallback={<pre class="lite-source">{data().content}</pre>}>
                           <Markdown
                             text={data().content}

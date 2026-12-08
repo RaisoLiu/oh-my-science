@@ -1,6 +1,6 @@
-import { copyFile, mkdir, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { test, expect } from "./fixtures"
 import { createSdk } from "./utils"
 
@@ -85,13 +85,14 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   await mkdir(path.join(reports, "figures"), { recursive: true })
   const repo = fileURLToPath(new URL("../../../", import.meta.url))
   await copyFile(path.join(repo, "backend/cli/test/fixture/paper/figure.png"), path.join(reports, "figures", "a b.png"))
+  const pdf = path.join(reports, "Conference template.pdf")
   await copyFile(
     path.join(repo, "backend/cli/skills/core/ml-paper-writing/assets/templates/icml2026/example_paper.pdf"),
-    path.join(reports, "full.pdf"),
+    pdf,
   )
   await writeFile(
     path.join(reports, "summary.md"),
-    "# Observation report\n\n![Sample plot](./figures/a%20b.png)\n\n[Read the PDF](./full.pdf)\n",
+    `# Observation report\n\n![Sample plot](./figures/a%20b.png)\n\n[Read the PDF](${pathToFileURL(pdf).pathname})\n`,
   )
   await page.goto(`/lite?project=${project.id}&session=${session.id}`)
   await page.getByRole("button", { name: "Files", exact: true }).click()
@@ -104,6 +105,27 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   )
   await page.screenshot({ path: info.outputPath("lite-markdown.png") })
   await page.getByText("Read the PDF", { exact: true }).click()
+  const viewer = page.getByRole("complementary", { name: "Files", exact: true })
+  const body = viewer.locator('[data-slot="pdf-body"]')
+  await expect(viewer.getByRole("heading", { name: path.basename(pdf) })).toBeVisible()
+  const gap = () =>
+    body.evaluate((el) =>
+      Math.round(el.closest("aside")!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom),
+    )
+  for (const viewport of [
+    { width: 1859, height: 1024 },
+    { width: 390, height: 750 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect.poll(gap).toBeLessThanOrEqual(18)
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+  }
+  await page.setViewportSize({ width: 1600, height: 950 })
+  await expect(viewer).not.toContainText(project.worktree)
+  await expect(viewer).not.toContainText("raw?path=")
+  expect(
+    await viewer.locator("[title]").evaluateAll((els) => els.map((el) => el.getAttribute("title")).join(" ")),
+  ).not.toMatch(/\/file\/raw|raw\?path=|%2F/i)
   const next = page.getByRole("button", { name: "Next page" })
   await expect(next).toBeEnabled()
   await next.click()
@@ -112,4 +134,12 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
   await expect(page.locator(".pdf-viewer-page-status strong")).toHaveText("3")
   await expect(page.getByLabel("Rendered PDF page 3", { exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath("lite-pdf.png") })
+  const downloadEvent = page.waitForEvent("download")
+  await viewer.getByRole("button", { name: "Download", exact: true }).click()
+  const download = await downloadEvent
+  expect(download.suggestedFilename()).toBe(path.basename(pdf))
+  const saved = info.outputPath(download.suggestedFilename())
+  await download.saveAs(saved)
+  expect(await readFile(saved)).toEqual(await readFile(pdf))
+  await expect(next).toBeVisible()
 })

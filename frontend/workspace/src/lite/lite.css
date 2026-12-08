@@ -696,8 +696,7 @@ p {
 .lite-drawer-body label {
   font-size: 13px;
 }
-.lite-drawer-body button,
-.lite-crumb a {
+.lite-drawer-body button {
   font-size: 13px;
 }
 .lite-crumb {
@@ -707,8 +706,7 @@ p {
   margin: 0 0 10px;
   color: var(--muted);
 }
-.lite-crumb button,
-.lite-crumb a {
+.lite-crumb button {
   color: var(--green);
   font-size: 12px;
   padding: 2px 0;
@@ -742,12 +740,6 @@ p {
 }
 .lite-filename {
   font-size: 19px;
-}
-.lite-filepath {
-  font: 11px/1.45 var(--font-mono);
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  margin-bottom: 18px;
 }
 .lite-image {
   display: block;
@@ -793,8 +785,10 @@ p {
   color: var(--green);
   font-size: 12px;
 }
-.lite-files .atlas-pdf {
-  min-height: 55vh;
+.lite-files:has(> .pdf-viewer) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 .lite-source-picker {
   display: flex;
