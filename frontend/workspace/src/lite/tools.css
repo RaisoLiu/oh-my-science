@@ -16,7 +16,7 @@
 .lite-workbench-nav {
   flex: none;
   padding: 0.6rem;
-  border-bottom: 1px solid var(--border-base, #deded9);
+  border-bottom: 1px solid var(--color-border, #deded9);
 }
 .lite-workbench-nav button,
 .lite-session-buttons button,
@@ -26,14 +26,14 @@
   font: inherit;
   font-size: 0.84rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--border-base, #d8d9d4);
-  background: var(--surface-base, transparent);
+  border: 1px solid var(--color-border, #d8d9d4);
+  background: var(--color-surface-base, transparent);
   color: inherit;
   border-radius: 0.4rem;
 }
 .lite-workbench-nav button[aria-pressed="true"] {
-  background: var(--surface-raised-base-hover, #e9eee8);
-  color: var(--text-strong, #19221b);
+  background: var(--color-surface-raised-hover, #e9eee8);
+  color: var(--color-text, #19221b);
 }
 .lite-workbench-inspector,
 .lite-workbench-session {
@@ -70,7 +70,7 @@
   margin: 0;
 }
 .lite-session-tools > details {
-  border-top: 1px solid var(--border-base, #deded9);
+  border-top: 1px solid var(--color-border, #deded9);
   padding-top: 0.6rem;
 }
 .lite-session-tools summary {
@@ -92,7 +92,7 @@
 }
 .lite-tool-turn {
   padding-block: 0.65rem;
-  border-top: 1px solid var(--border-base, #deded9);
+  border-top: 1px solid var(--color-border, #deded9);
 }
 .lite-tool-turn > .lite-session-buttons {
   margin-top: 0.4rem;
@@ -110,16 +110,16 @@
   gap: 0.65rem;
 }
 .lite-provenance input {
-  border: 1px solid var(--border-base, #d8d9d4);
+  border: 1px solid var(--color-border, #d8d9d4);
 }
 .lite-provenance-row {
   padding: 0.4rem;
   text-align: start;
-  border-bottom: 1px solid var(--border-base, #d8d9d4);
+  border-bottom: 1px solid var(--color-border, #d8d9d4);
   overflow-wrap: anywhere;
 }
 .lite-provenance-row[aria-pressed="true"] {
-  font-weight: 650;
+  font-weight: var(--font-weight-emphasis, 650);
 }
 .lite-provenance-row span {
   color: var(--muted);

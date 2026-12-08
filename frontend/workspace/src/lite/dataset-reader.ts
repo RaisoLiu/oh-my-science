@@ -10,7 +10,7 @@ export async function readCloudDataset(url: string, signal: AbortSignal): Promis
       signal.addEventListener("abort", abort, { once: true })
       worker.onmessage = ({ data }: MessageEvent<DatasetReply>) =>
         "bytes" in data ? resolve(data.bytes) : reject(new Error(data.error))
-      worker.onerror = () => reject(new Error("資料下載程式無法啟動。"))
+      worker.onerror = () => reject(new Error("The data downloader could not start."))
       worker.postMessage(url)
     })
   } finally {

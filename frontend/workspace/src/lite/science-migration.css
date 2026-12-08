@@ -23,14 +23,14 @@
 .lite-science-migration label {
   display: grid;
   gap: 0.25rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-emphasis, 600);
 }
 .lite-science-migration input,
 .lite-science-migration select {
   width: 100%;
   min-width: 0;
   font: inherit;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular, 400);
 }
 .lite-science-migration button {
   margin-bottom: 0.35rem;

@@ -7,7 +7,7 @@ const aws =
   /^(?:[a-z0-9][a-z0-9.-]*\.)?s3(?:[.-](?:dualstack\.)?[a-z]{2}(?:-gov)?-[a-z]+-\d+)?\.amazonaws\.com(?:\.cn)?$/
 
 export function datasetURL(input: string): string {
-  const fail = () => new Error("請使用 S3 或 GCS 的 HTTPS 物件網址。")
+  const fail = () => new Error("Enter an HTTPS object URL for S3 or Google Cloud Storage.")
   if (!URL.canParse(input)) throw fail()
   const url = new URL(input)
   const host = url.hostname
@@ -39,23 +39,25 @@ export function datasetPath(filename: string) {
   const name = filename.trim()
   const ext = name.slice(name.lastIndexOf(".")).toLowerCase()
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _().-]{0,150}$/u.test(name) || !datasetExtensions.split(",").includes(ext)) {
-    throw new Error("請輸入支援的資料檔名，不含資料夾或網址。")
+    throw new Error("Enter a filename with a supported extension. Omit the folder and URL.")
   }
   return "datasets/" + name
 }
 
 export async function datasetBytes(response: Response) {
-  if (!response.ok || !response.body) throw new Error("無法讀取物件，請檢查網址、存取權與有效期限。")
+  if (!response.ok || !response.body)
+    throw new Error("Could not read the object. Check the URL, access permissions, and expiration.")
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let length = 0
   try {
-    if (Number(response.headers.get("content-length")) > datasetByteLimit) throw new Error("單檔上限為 8 MiB。")
+    if (Number(response.headers.get("content-length")) > datasetByteLimit)
+      throw new Error("Each file can be up to 8 MiB.")
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
       length += value.byteLength
-      if (length > datasetByteLimit) throw new Error("單檔上限為 8 MiB。")
+      if (length > datasetByteLimit) throw new Error("Each file can be up to 8 MiB.")
       chunks.push(value)
     }
   } catch (error) {

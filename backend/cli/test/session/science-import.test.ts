@@ -67,7 +67,10 @@ test("unknown JSON is copied intact without inventing any historical turns", asy
       expect(result).toMatchObject({ turns: 0, files: 0, transcript: true })
       const msgs = await Session.messages({ sessionID: result.sessionID })
       expect(msgs).toHaveLength(1)
-      expect(msgs[0]?.parts[0]).toMatchObject({ type: "text", text: expect.stringContaining("未辨識") })
+      expect(msgs[0]?.parts[0]).toMatchObject({
+        type: "text",
+        text: expect.stringContaining("No conversation text was recognized"),
+      })
       const root = (await SessionFilesystem.snapshot(result.sessionID)).workspace.scratchRoot
       expect(await fs.readFile(path.join(root, "claude-science/transcript/opaque.json"), "utf8")).toBe(source)
     },

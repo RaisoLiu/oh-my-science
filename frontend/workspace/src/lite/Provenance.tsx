@@ -12,18 +12,19 @@ function firstText(...values: unknown[]) {
 }
 function record(value: unknown): Record<string, unknown> {
   const row = optionalRecord(value)
-  if (!row) throw new Error("伺服器傳回的溯源記錄格式無效。")
+  if (!row) throw new Error("The server returned an invalid provenance record.")
   return row
 }
 function parse(packet: unknown) {
   const value = record(packet)
-  if (!Array.isArray(value.nodes) || !Array.isArray(value.edges)) throw new Error("溯源封包缺少記錄或關聯。")
+  if (!Array.isArray(value.nodes) || !Array.isArray(value.edges))
+    throw new Error("The provenance bundle is missing records or links.")
   const nodes = value.nodes
     .map((value: unknown) => {
       const raw = record(value)
       const { id, kind, label, recordedAt, path, sessionID } = raw
       if (typeof id !== "string" || typeof kind !== "string" || typeof label !== "string")
-        throw new Error("溯源記錄缺少識別資料。")
+        throw new Error("A provenance record is missing its identifier.")
       const inputs = optionalRecord(raw.inputs)
       const meta = optionalRecord(raw.meta)
       const runtime = optionalRecord(meta?.interpreter)
@@ -52,12 +53,12 @@ function parse(packet: unknown) {
   const edges = value.edges.map((value: unknown) => {
     const { from, to, relation } = record(value)
     if (typeof from !== "string" || typeof to !== "string" || typeof relation !== "string")
-      throw new Error("溯源關聯缺少識別資料。")
+      throw new Error("A provenance link is missing its identifier.")
     return { from, to, relation }
   })
   return { packet, nodes, edges }
 }
-const kinds: Record<string, string> = { artifact: "成果", run: "執行", source: "來源", claim: "主張" }
+const kinds: Record<string, string> = { artifact: "Artifact", run: "Run", source: "Source", claim: "Claim" }
 
 export default function Provenance(props: {
   onSession: (id: string, messageID?: string) => void
@@ -95,20 +96,20 @@ export default function Provenance(props: {
     }
   }
   return (
-    <section class="lite-provenance lite-session-tools" aria-label="研究溯源">
-      <h2>研究溯源</h2>
+    <section class="lite-provenance lite-session-tools" aria-label="Research provenance">
+      <h2>Research provenance</h2>
       <div class="lite-session-buttons">
         <button disabled={graph.loading} onClick={() => void refetch()}>
-          重新整理記錄
+          Refresh records
         </button>
         <button
           disabled={graph.loading || !!graph.error}
           onClick={() => downloadJSON("provenance-audit.json", graph()?.packet)}
         >
-          匯出溯源封包
+          Export provenance bundle
         </button>
         <button disabled={state.hashing} onClick={() => void manifest()}>
-          下載檔案 SHA-256 清單
+          Download SHA-256 file checksums
         </button>
         <button
           disabled={audit.loading}
@@ -117,7 +118,7 @@ export default function Provenance(props: {
             else set("audit", true)
           }}
         >
-          檢查可重現性
+          Check reproducibility
         </button>
       </div>
       <Show when={state.error || graph.error || audit.error}>
@@ -126,7 +127,7 @@ export default function Provenance(props: {
       <Show when={state.audit && !audit.error && audit()}>
         {(report) => (
           <div>
-            <strong>可重現性 · {report().status}</strong>
+            <strong>Reproducibility · {report().status}</strong>
             <ul>
               <For each={report().checks}>
                 {(check) => (
@@ -140,10 +141,13 @@ export default function Provenance(props: {
         )}
       </Show>
       <label>
-        搜尋記錄 <input type="search" value={state.query} onInput={(e) => set("query", e.currentTarget.value)} />
+        Search records <input type="search" value={state.query} onInput={(e) => set("query", e.currentTarget.value)} />
       </label>
       <Show when={!graph.loading && !graph.error}>
-        <For each={visible()} fallback={<p>{state.query ? "沒有符合的記錄。" : "此專案尚無溯源記錄。"}</p>}>
+        <For
+          each={visible()}
+          fallback={<p>{state.query ? "No matching records." : "This project has no provenance records yet."}</p>}
+        >
           {(n) => (
             <button
               class="lite-provenance-row"
@@ -165,10 +169,12 @@ export default function Provenance(props: {
             </small>
             <div class="lite-session-buttons">
               <Show when={node().sessionID}>
-                <button onClick={() => props.onSession(node().sessionID, node().messageID)}>開啟來源對話</button>
+                <button onClick={() => props.onSession(node().sessionID, node().messageID)}>
+                  Open source conversation
+                </button>
               </Show>
               <Show when={node().path}>
-                <button onClick={() => props.onFile(node().path)}>開啟成果檔案</button>
+                <button onClick={() => props.onFile(node().path)}>Open artifact file</button>
               </Show>
             </div>
             <ul>
@@ -190,7 +196,7 @@ export default function Provenance(props: {
               <Show when={node().status}>
                 {(value) => (
                   <>
-                    <dt>執行狀態</dt>
+                    <dt>Run status</dt>
                     <dd>{value()}</dd>
                   </>
                 )}
@@ -198,7 +204,7 @@ export default function Provenance(props: {
               <Show when={node().interpreter}>
                 {(value) => (
                   <>
-                    <dt>執行環境</dt>
+                    <dt>Run environment</dt>
                     <dd>{value()}</dd>
                   </>
                 )}
@@ -206,7 +212,7 @@ export default function Provenance(props: {
               <Show when={node().checksum}>
                 {(value) => (
                   <>
-                    <dt>成果校驗碼</dt>
+                    <dt>Artifact checksum</dt>
                     <dd>
                       <code>{value()}</code>
                     </dd>
@@ -216,22 +222,22 @@ export default function Provenance(props: {
             </dl>
             <Show when={node().code}>
               {(code) => (
-                <section aria-label="執行程式碼">
-                  <h4>執行程式碼</h4>
+                <section aria-label="Executed code">
+                  <h4>Executed code</h4>
                   <pre>{code()}</pre>
                 </section>
               )}
             </Show>
             <Show when={node().output}>
               {(output) => (
-                <section aria-label="記錄輸出">
-                  <h4>記錄輸出</h4>
+                <section aria-label="Recorded output">
+                  <h4>Recorded output</h4>
                   <pre>{output()}</pre>
                 </section>
               )}
             </Show>
             <details class="lite-provenance-raw">
-              <summary>完整 JSON 記錄</summary>
+              <summary>Full JSON record</summary>
               <pre>{JSON.stringify(node().raw, null, 2)}</pre>
             </details>
           </article>

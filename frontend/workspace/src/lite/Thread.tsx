@@ -17,12 +17,12 @@ import type {
 } from "@synsci/sdk/v2/client"
 import { openscienceFetch } from "@/utils/openscience-fetch"
 import { failure, server, type ProjectApi } from "./api"
-import { outputThroughput } from "./throughput"
+import { idleRate, pendingRate, replyRate, type RateDisplay } from "./throughput"
 import PendingDecisions from "./PendingDecisions"
 
 const Markdown = lazy(() => import("./Markdown"))
 const clock = (time: number) =>
-  new Date(time).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })
+  new Date(time).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
 function shown(row: SessionMessagesResponse[number]) {
   return !isContinuationCarrier(row.info, row.parts) && !(row.info.role === "assistant" && row.info.summary)
 }
@@ -31,19 +31,22 @@ function object(input: unknown): Record<string, unknown> | undefined {
 }
 
 const phases: Record<TaskPhase, string> = {
-  preparing: "準備中",
-  queued: "排隊中",
-  running: "執行中",
-  failed_to_start: "啟動失敗",
-  failed: "失敗",
-  partial: "部分完成",
-  timed_out: "已逾時",
-  cancelled: "已停止",
-  completed: "已完成",
+  preparing: "Preparing",
+  queued: "Queued",
+  running: "Running",
+  failed_to_start: "Failed to start",
+  failed: "Failed",
+  partial: "Partially completed",
+  timed_out: "Timed out",
+  cancelled: "Stopped",
+  completed: "Completed",
 }
 
 function Messages(props: {
+  reviewer?: boolean
   rows: SessionMessagesResponse
+  runMessageID?: string
+  sample?: { messageID: string; time: number }
   api: ProjectApi
   directory: string
   sessionID: string
@@ -60,6 +63,7 @@ function Messages(props: {
       <For
         each={props.rows.filter(
           (row) =>
+            (!props.reviewer || row.info.role === "assistant") &&
             shown(row) &&
             (row.parts.some((part) => part.type === "text" && !part.ignored && !part.synthetic && part.text.trim()) ||
               (row.info.role === "assistant" && row.info.error)),
@@ -68,23 +72,26 @@ function Messages(props: {
         {(row) => (
           <article class="lite-turn" data-role={row.info.role}>
             <div class="lite-avatar" aria-hidden="true">
-              {row.info.role === "assistant" ? <img src="/synthetic-sciences.svg" alt="" /> : "你"}
+              {row.info.role === "assistant" ? <img src="/synthetic-sciences.svg" alt="" /> : "Y"}
             </div>
             <div class="lite-turn-body">
               <header>
-                <strong>{row.info.role === "assistant" ? "OpenScience" : "你"}</strong>
+                <strong>{row.info.role === "user" ? "You" : props.reviewer ? "Reviewer" : "OpenScience"}</strong>
                 <time>{clock(row.info.time.created)}</time>
-                <Show when={row.info.role === "assistant" && outputThroughput(row.parts)}>
+                <Show
+                  when={
+                    row.info.role === "assistant" &&
+                    replyRate({
+                      info: row.info,
+                      parts: row.parts,
+                      active: !!props.runMessageID && row.info.parentID === props.runMessageID,
+                      sampledAt: props.sample?.messageID === row.info.id ? props.sample.time : undefined,
+                    })
+                  }
+                >
                   {(rate) => (
-                    <small
-                      class="lite-turn-rate"
-                      title={`${rate().tokens} 個輸出 token ÷ ${(rate().durationMs / 1000).toFixed(2)} 秒。含推理 token 與首 token 等待，扣除步驟間的工具執行時間。`}
-                    >
-                      {rate().tokensPerSecond.toLocaleString("en-US", {
-                        maximumSignificantDigits: 3,
-                        useGrouping: false,
-                      })}{" "}
-                      token/s
+                    <small class="lite-turn-rate" title={rate().title}>
+                      {rate().text}
                     </small>
                   )}
                 </Show>
@@ -116,8 +123,8 @@ function Messages(props: {
         )}
       </For>
       <Show when={outputs().length}>
-        <section class="lite-outputs" aria-label="寫入的檔案">
-          <h3>寫入的檔案</h3>
+        <section class="lite-outputs" aria-label="Files written">
+          <h3>Files written</h3>
           <For each={outputs()}>
             {(path) => (
               <button title={path} onClick={() => props.onFile(path, props.sessionID)}>
@@ -138,6 +145,8 @@ export default function Thread(props: {
   sessionID: string
   onFile: (path: string, ownerSession: string) => void
   runMessageID: string
+  active: boolean
+  onRate: (rate: RateDisplay) => void
   onPhase: (phase: string) => void
   onRun: (id?: string, messageID?: string) => void
   onState: (value: string) => void
@@ -146,6 +155,7 @@ export default function Thread(props: {
   const [s, set] = createStore({
     rows: [] as SessionMessagesResponse,
     children: [] as Session[],
+    reviews: {} as Record<string, { model: string; status: string }>,
     status: {} as Record<string, SessionStatus>,
     details: {} as Record<string, SessionMessagesResponse>,
     expanded: "",
@@ -156,6 +166,7 @@ export default function Thread(props: {
     initial: true,
     more: false,
     limit: 36,
+    sample: { messageID: "", time: 0 },
   })
   createEffect(() => {
     const last = s.rows.findLast((row) => row.info.role === "assistant" && row.info.parentID === props.runMessageID)
@@ -167,16 +178,34 @@ export default function Thread(props: {
         (p.type === "text" && !p.ignored && !p.synthetic && !!p.text.trim()),
     )
     const phase = waiting
-      ? "等待你的回覆"
+      ? "Waiting for your reply"
       : part?.type === "tool" && (part.state.status === "running" || part.state.status === "pending")
-        ? "正在執行工具"
+        ? "Running a tool"
         : part?.type === "text"
-          ? "正在回覆"
-          : "LLM 正在思考"
+          ? "Responding"
+          : "Thinking"
     props.onPhase(phase)
   })
+  createEffect(() => {
+    const row = s.rows.findLast(
+      (row) =>
+        row.info.role === "assistant" && shown(row) && (!props.active || row.info.parentID === props.runMessageID),
+    )
+    if (!row || row.info.role !== "assistant") {
+      props.onRate(props.active ? pendingRate : idleRate)
+      return
+    }
+    props.onRate(
+      replyRate({
+        info: row.info,
+        parts: row.parts,
+        active: props.active,
+        sampledAt: s.sample.messageID === row.info.id ? s.sample.time : undefined,
+      }),
+    )
+  })
   const recordedWorkers = createMemo(() => {
-    const records = new Map<string, { model: string; status: string }>()
+    const records = new Map(Object.entries(s.reviews))
     for (const row of s.rows) {
       for (const part of row.parts) {
         if (part.type !== "tool" || part.tool !== "task" || part.state.status === "pending") continue
@@ -259,6 +288,26 @@ export default function Thread(props: {
     const generation = ++snapshotGeneration
     const snapshot = await runtime.snapshot({ sessionID: props.sessionID })
     if (abort.signal.aborted || generation !== snapshotGeneration) return snapshot.latestSequence
+    set(
+      "reviews",
+      reconcile(
+        Object.fromEntries(
+          snapshot.runs.flatMap((run) =>
+            run.review
+              ? [
+                  [
+                    run.review.sessionID,
+                    {
+                      model: [run.review.modelID, run.review.variant].filter(Boolean).join(" · "),
+                      status: run.reviewError ? "Stopped" : run.review.completed ? "Completed" : "Reviewing",
+                    },
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      ),
+    )
     const last = [...snapshot.runs].sort((a, b) => b.acceptedAt - a.acceptedAt)[0]
     props.onRun(
       last && ["accepted", "running"].includes(last.state) ? last.runID : undefined,
@@ -266,17 +315,18 @@ export default function Thread(props: {
     )
     props.onState(
       !last
-        ? "就緒"
+        ? "Ready"
         : {
-            accepted: "已接單",
-            running: "執行中",
-            completed: "已完成",
-            failed: "執行失敗",
-            cancelled: "已停止",
-            interrupted: "執行已中斷",
+            accepted: "Accepted",
+            running: "Running",
+            completed: "Completed",
+            failed: "Run failed",
+            cancelled: "Stopped",
+            interrupted: "Interrupted",
           }[last.state],
     )
     if (last?.error && (last.state === "failed" || last.state === "interrupted")) set("error", last.error.message)
+    else if (last?.reviewError) set("error", last.reviewError)
     set("permissions", reconcile(snapshot.permissions))
     set("questions", reconcile(snapshot.questions))
     for (const request of [...snapshot.permissions, ...snapshot.questions]) void loadDecisionOwner(request.sessionID)
@@ -326,6 +376,8 @@ export default function Thread(props: {
         return
       const row = s.rows.findIndex((row) => row.info.id === part.messageID)
       if (row < 0) return
+      if (part.type === "text" || part.type === "reasoning")
+        set("sample", { messageID: part.messageID, time: item.time })
       const target = s.rows[row].parts.findIndex((p) => p.id === part.id)
       if (target < 0) set("rows", row, "parts", s.rows[row].parts.length, part as Part)
       else set("rows", row, "parts", target, part as Part)
@@ -348,6 +400,11 @@ export default function Thread(props: {
       )
       return
     }
+    if (type === "lite.review.updated") {
+      if (typeof properties.error === "string" && properties.error) set("error", properties.error)
+      scheduleRefresh()
+      return
+    }
     if (type === "session.status") {
       scheduleRefresh()
       return
@@ -360,7 +417,7 @@ export default function Thread(props: {
       scheduleRefresh()
       if (type === "runtime.accepted") {
         props.onRun(item.runID)
-        props.onState("已接單")
+        props.onState("Accepted")
       } else {
         props.onChange()
         void historyRows()
@@ -427,11 +484,11 @@ export default function Thread(props: {
     <div data-testid="lite-transcript" class="lite-transcript">
       <Show when={s.more}>
         <button class="lite-link" onClick={() => void older().catch((err) => set("error", failure(err)))}>
-          載入較早訊息
+          Load earlier messages
         </button>
       </Show>
       <Show when={s.initial}>
-        <p class="lite-muted">正在開啟對話…</p>
+        <p class="lite-muted">Opening conversation…</p>
       </Show>
       <Show when={s.error}>
         <p role="alert" class="lite-warning">
@@ -442,12 +499,14 @@ export default function Thread(props: {
               void listen()
             }}
           >
-            重新連線
+            Reconnect
           </button>
         </p>
       </Show>
       <Messages
         rows={s.rows}
+        runMessageID={props.active ? props.runMessageID : undefined}
+        sample={s.sample}
         api={props.api}
         sessionID={props.sessionID}
         directory={props.directory}
@@ -456,7 +515,7 @@ export default function Thread(props: {
       <Show when={s.children.length}>
         <section class="lite-workers">
           <h3>
-            子任務 <span>{s.children.length}</span>
+            Workers <span>{s.children.length}</span>
           </h3>
           <For each={s.children}>
             {(child) => (
@@ -480,10 +539,10 @@ export default function Thread(props: {
                   </Show>
                   <small>
                     {s.status[child.id]?.type === "busy"
-                      ? "執行中"
+                      ? "Running"
                       : s.status[child.id]?.type === "retry"
-                        ? "重試中"
-                        : recordedWorkers().get(child.id)?.status || "閒置"}
+                        ? "Retrying"
+                        : recordedWorkers().get(child.id)?.status || "Idle"}
                   </small>
                   <Show when={s.status[child.id] && s.status[child.id]?.type !== "idle"}>
                     <button
@@ -495,18 +554,35 @@ export default function Thread(props: {
                           .catch((err) => set("error", failure(err)))
                       }
                     >
-                      停止
+                      Stop
                     </button>
                   </Show>
                 </div>
                 <Show when={s.expanded === child.id}>
                   <Messages
+                    reviewer={!!s.reviews[child.id]}
                     rows={s.details[child.id] ?? []}
                     api={props.api}
                     sessionID={child.id}
                     directory={props.directory}
                     onFile={props.onFile}
                   />
+                  <Show when={s.reviews[child.id] && s.details[child.id]?.length}>
+                    <details class="lite-review-input">
+                      <summary>Review input</summary>
+                      <For each={s.details[child.id]?.filter((row) => row.info.role === "user")}>
+                        {(row) => (
+                          <For each={row.parts}>
+                            {(part) => (
+                              <Show when={part.type === "text" && !part.ignored && !part.synthetic && part.text}>
+                                {(text) => <pre>{text()}</pre>}
+                              </Show>
+                            )}
+                          </For>
+                        )}
+                      </For>
+                    </details>
+                  </Show>
                 </Show>
               </div>
             )}
@@ -518,8 +594,8 @@ export default function Thread(props: {
         questions={s.questions}
         owner={(id) =>
           id === props.sessionID
-            ? "主對話"
-            : "子任務 · " + (s.children.find((c) => c.id === id)?.title ?? s.decisionOwners[id] ?? id)
+            ? "Main conversation"
+            : "Worker · " + (s.children.find((c) => c.id === id)?.title ?? s.decisionOwners[id] ?? id)
         }
         decide={(input) => runtime.decide(input)}
         refresh={readState}

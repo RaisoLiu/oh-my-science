@@ -43,7 +43,7 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
       const bundle = await researchBundle(props.api, paths(), sessionID(), controller.signal)
       controller.signal.throwIfAborted()
       downloadBlob("research-bundle.zip", bundle)
-      setStatus("已匯出 " + paths().length + " 個研究檔案。")
+      setStatus("Research files exported: " + paths().length)
     } catch (err) {
       if (!controller.signal.aborted) setError(failure(err))
     } finally {
@@ -51,16 +51,19 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
     }
   }
   return (
-    <section aria-label="重現與匯出">
+    <section aria-label="Reproducibility and export">
       <div class="research-heading">
-        <h3>研究封存包</h3>
+        <h3>Research archive</h3>
         <small>ZIP · SHA-256</small>
       </div>
-      <p>選取資料、程式、環境檔及成果。封存包會附上各檔案的來源紀錄、專案檢查結果與 SHA256SUMS。</p>
+      <p>
+        Select data, code, environment files, and results. The archive includes each file’s provenance, project checks,
+        and SHA256SUMS.
+      </p>
       <fieldset disabled={busy()} class="research-file-picker">
-        <legend>選擇檔案</legend>
+        <legend>Choose files</legend>
         <label>
-          檔案來源{" "}
+          File source{" "}
           <select
             value={scope()}
             onChange={(e) => {
@@ -71,22 +74,22 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
               setError("")
             }}
           >
-            <option value="project">專案檔案</option>
+            <option value="project">Project files</option>
             <Show when={props.sessionID}>
-              <option value="session">對話產物</option>
+              <option value="session">Conversation artifacts</option>
             </Show>
           </select>
         </label>
         <div class="research-actions">
           <small>/{folder()}</small>
           <Show when={folder()}>
-            <button onClick={() => setFolder(folder().split("/").slice(0, -1).join("/"))}>上一層</button>
+            <button onClick={() => setFolder(folder().split("/").slice(0, -1).join("/"))}>Up one level</button>
           </Show>
-          <button onClick={() => void refetch()}>重新整理</button>
+          <button onClick={() => void refetch()}>Refresh</button>
         </div>
         <Show when={!files.error} fallback={<p role="alert">{failure(files.error)}</p>}>
           <ul class="research-files">
-            <For each={files()} fallback={<li>{files.loading ? "載入中…" : "沒有檔案"}</li>}>
+            <For each={files()} fallback={<li>{files.loading ? "Loading…" : "No files"}</li>}>
               {(file) => (
                 <li>
                   <Show
@@ -104,7 +107,7 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
           </ul>
         </Show>
         <button disabled={!paths().length || busy()} onClick={() => void save()}>
-          {busy() ? "封存中…" : "匯出研究包"}（{paths().length}）
+          {busy() ? "Archiving…" : "Export research archive"} ({paths().length})
         </button>
       </fieldset>
       <Show when={error()}>
@@ -114,14 +117,14 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
         <p role="status">{status()}</p>
       </Show>
       <div class="research-heading">
-        <h3>專案重現性</h3>
-        <button onClick={() => (inspect() ? void review() : setInspect(true))}>執行檢查</button>
+        <h3>Project reproducibility</h3>
+        <button onClick={() => (inspect() ? void review() : setInspect(true))}>Run checks</button>
       </div>
       <Show when={audit.error}>
         <p role="alert">{failure(audit.error)}</p>
       </Show>
       <Show when={audit.loading}>
-        <p role="status">檢查中…</p>
+        <p role="status">Checking…</p>
       </Show>
       <Show when={!audit.error && audit()}>
         {(report) => (
@@ -130,7 +133,7 @@ export default function ResearchBundle(props: { api: ProjectApi; sessionID?: str
               {(check) => (
                 <li>
                   <strong>{check.label}</strong>
-                  <span>{{ pass: "通過", warn: "需檢查", fail: "未通過" }[check.status]}</span>
+                  <span>{{ pass: "Passed", warn: "Needs review", fail: "Failed" }[check.status]}</span>
                   <p>{check.detail}</p>
                 </li>
               )}

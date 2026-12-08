@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-const app = await Bun.file(new URL("../../app.tsx", import.meta.url)).text()
+const providers = await Bun.file(new URL("../../context/workspace-providers.tsx", import.meta.url)).text()
 const general = await Bun.file(new URL("../settings-general.tsx", import.meta.url)).text()
 const preload = await Bun.file(new URL("../../../public/openscience-theme-preload.js", import.meta.url)).text()
 const theme = await Bun.file(new URL("../../../../ui/src/theme/context.tsx", import.meta.url)).text()
@@ -8,8 +8,8 @@ const index = await Bun.file(new URL("../../../index.html", import.meta.url)).te
 
 describe("OpenScience theme gallery", () => {
   test("starts with the product palette while preserving saved themes and display mode", () => {
-    expect(app).toContain('<ThemeProvider defaultTheme="openscience">')
-    expect(app).not.toContain('lockedScheme="light"')
+    expect(providers).toContain('<ThemeProvider defaultTheme="openscience">')
+    expect(providers).not.toContain('lockedScheme="light"')
     expect(preload).toContain('localStorage.getItem("openscience-theme-id") || "openscience"')
     expect(preload).toContain('"openscience-theme-css-" + themeId + "-" + mode')
     expect(preload).toContain('localStorage.getItem("openscience-color-scheme") || "dark"')

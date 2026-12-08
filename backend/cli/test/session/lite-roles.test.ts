@@ -419,3 +419,140 @@ test("parallel named workers have independent cancellation and retain their own 
     server.stop(true)
   }
 }, 25_000)
+
+test("automatic review respects task permissions, reviews each finished reply once, and leaves the lead free", async () => {
+  const { RuntimeRuns } = await import("../../src/runtime/runs")
+  const { RuntimeDecisions } = await import("../../src/runtime/decisions")
+  const reviewStarted = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const reviewed: string[] = []
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const body = (await request.json()) as {
+        model: string
+        messages: unknown[]
+        tools?: unknown[]
+        reasoning_effort?: string
+      }
+      if (body.reasoning_effort === "high") {
+        reviewed.push(JSON.stringify(body.messages))
+        expect(body.tools ?? []).toHaveLength(0)
+        reviewStarted.resolve()
+        await release.promise
+        return stream(body.model, "Reviewed the supplied conversation evidence.")
+      }
+      return stream(body.model, "The main answer is 42.")
+    },
+  })
+  const wait = async <T>(read: () => Promise<T>, match: (value: T) => boolean) => {
+    for (let i = 0; i < 200; i++) {
+      const value = await read()
+      if (match(value)) return value
+      await Bun.sleep(60)
+    }
+    throw new Error("Timed out waiting for " + match)
+  }
+  try {
+    await using tmp = await tmpdir({
+      git: true,
+      config: {
+        ...fixture,
+        model: "fixture/test",
+        small_model: "fixture/test",
+        provider: {
+          fixture: { ...fixture.provider.fixture, options: { apiKey: "local", baseURL: server.url + "v1" } },
+        },
+      },
+    })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({
+          permission: [{ permission: "task", pattern: "lite-reviewer", action: "ask" }],
+        })
+        const request = (n: number) => ({
+          lite: true,
+          sessionID: parent.id,
+          effort: "normal" as const,
+          requestID: "review-" + n,
+          message: "Question " + n,
+        })
+        const setEnabled = async (enabled: boolean) => {
+          await LiteRoles.save({
+            roles: LiteRoles.defaults.map((r) => ({
+              ...select(r, r.id === "reviewer" ? "high" : "low"),
+              ...(r.id === "reviewer" ? { autoReview: enabled } : {}),
+            })),
+          })
+          Agent.invalidate()
+        }
+        await setEnabled(false)
+        const disabled = await RuntimeRuns.prompt(request(0))
+        await wait(
+          () => RuntimeRuns.get(parent.id, disabled.runID),
+          (run) => run.state === "completed",
+        )
+        expect(await Session.children(parent.id)).toHaveLength(0)
+        await setEnabled(true)
+        const first = await RuntimeRuns.prompt(request(1))
+        const asks = await wait(
+          () => PermissionNext.list(),
+          (items) => items.some((p) => p.sessionID === parent.id),
+        )
+        expect(await Session.children(parent.id)).toHaveLength(0)
+        expect(asks[0]?.permission).toBe("task")
+        await RuntimeDecisions.decide({
+          kind: "permission",
+          sessionID: parent.id,
+          requestID: asks[0]!.id,
+          reply: "once",
+        })
+        await reviewStarted.promise
+        expect((await RuntimeRuns.get(parent.id, first.runID)).state).toBe("completed")
+        expect(await RuntimeRuns.prompt(request(1))).toEqual(first)
+        const second = await RuntimeRuns.prompt(request(2))
+        const pending = await wait(
+          () => PermissionNext.list(),
+          (items) => items.some((p) => p.sessionID === parent.id),
+        )
+        expect((await RuntimeRuns.get(parent.id, second.runID)).state).toBe("completed")
+        expect(await RuntimeRuns.prompt(request(2))).toEqual(second)
+        await RuntimeDecisions.decide({
+          kind: "permission",
+          sessionID: parent.id,
+          requestID: pending[0]!.id,
+          reply: "once",
+        })
+        release.resolve()
+        for (const run of [first, second]) {
+          const receipt = await wait(
+            () => RuntimeRuns.get(parent.id, run.runID),
+            (value) => value.review?.completed === true || !!value.reviewError,
+          )
+          expect(receipt.reviewError).toBeUndefined()
+          expect(receipt.review).toMatchObject({ completed: true, modelID: "test", variant: "high" })
+        }
+        const children = await Session.children(parent.id)
+        expect(children).toHaveLength(2)
+        for (const child of children) {
+          expect(await Session.children(child.id)).toHaveLength(0)
+          expect(
+            (await Session.messages({ sessionID: child.id })).some((r) =>
+              r.parts.some((p) => p.type === "text" && p.text === "Reviewed the supplied conversation evidence."),
+            ),
+          ).toBe(true)
+        }
+        expect(reviewed).toHaveLength(2)
+        expect(reviewed[0]).toContain("Question 1")
+        expect(reviewed[0]).toContain("The main answer is 42")
+        expect(reviewed[0]).not.toContain("Question 2")
+        expect(reviewed[1]).toContain("Question 2")
+      },
+    })
+  } finally {
+    release.resolve()
+    server.stop(true)
+  }
+}, 35_000)

@@ -13,6 +13,7 @@ import { FileLease } from "../util/file-lease"
 import { Log } from "../util/log"
 import { RuntimeEvents } from "./events"
 
+import { runAutomaticReview } from "./lite-auto-review"
 import { LiteRoles } from "@/config/lite-roles"
 import { Agent } from "@/agent/agent"
 import { PermissionNext } from "@/permission/next"
@@ -62,6 +63,15 @@ export namespace RuntimeRuns {
       updatedAt: z.number().int().nonnegative(),
       completedAt: z.number().int().nonnegative().optional(),
       resultMessageID: Identifier.schema("message").optional(),
+      review: z
+        .object({
+          sessionID: Identifier.schema("session"),
+          modelID: z.string(),
+          variant: z.string().optional(),
+          completed: z.boolean(),
+        })
+        .optional(),
+      reviewError: z.string().optional(),
       error: z.object({ code: z.string(), message: z.string() }).optional(),
     })
     .meta({ ref: "RuntimeRun" })
@@ -126,7 +136,20 @@ export namespace RuntimeRuns {
   }
 
   async function reconcile(record: Record): Promise<Run> {
-    if (finished(record.run)) return record.run
+    if (finished(record.run)) {
+      if (
+        !record.run.review ||
+        record.run.review.completed ||
+        record.run.reviewError ||
+        (await ProcessIdentity.owns(record.owner.pid, record.owner.identity))
+      )
+        return record.run
+      const updated = await Storage.update<Record>(key(record.run.sessionID, record.run.runID), (current) => {
+        if (current.run.review && !current.run.review.completed && !current.run.reviewError)
+          current.run.reviewError = "Automatic review was interrupted when the server stopped."
+      })
+      return updated.run
+    }
     const replay = await RuntimeEvents.replay(record.run.sessionID)
     const terminal = replay.events.findLast(
       (event) =>
@@ -177,10 +200,16 @@ export namespace RuntimeRuns {
   export async function list(sessionID: string) {
     await Session.get(sessionID)
     const records = await Storage.list(prefix(sessionID))
-    const runs = await Promise.all(records.map(async (item) => reconcile(Record.parse(await Storage.read(item)))))
-    // A follow-up's receipt names the run it joined; the run lists once.
-    const unique = [...new Map(runs.map((run) => [run.runID, run])).values()]
-    return unique.sort((a, b) => a.acceptedAt - b.acceptedAt || a.runID.localeCompare(b.runID))
+    const runs = await Promise.all(
+      records.map(async (item) => {
+        const record = Record.parse(await Storage.read(item))
+        // Joined requests retain a snapshot of the run. Only its original receipt owns later review results.
+        if (record.run.runID === item.at(-1)) return reconcile(record)
+      }),
+    )
+    return runs
+      .filter((run) => run !== undefined)
+      .sort((a, b) => a.acceptedAt - b.acceptedAt || a.runID.localeCompare(b.runID))
   }
 
   /** Admission and exact retry reconciliation are serialized across local
@@ -345,7 +374,7 @@ export namespace RuntimeRuns {
         if (controller) local.set(run.runID, { sessionID: run.sessionID, controller })
         // Attach a rejection handler before releasing an async lease.
         void promise.catch(() => undefined)
-        return { promise }
+        return { promise, input, agent: record.agent }
       })()
       if (!started) return
       const result = await started.promise
@@ -375,6 +404,34 @@ export namespace RuntimeRuns {
           ? { error: { code: "run_failed", message: String(event.properties.message ?? "The research run failed") } }
           : {}),
       })
+      if (
+        event.type === "runtime.completed" &&
+        started.input.lite &&
+        !started.input.parts?.some((part) => part.type === "subtask") &&
+        result.info.role === "assistant" &&
+        result.info.finish === "stop"
+      ) {
+        const { info } = result
+        await runAutomaticReview({
+          run,
+          assistant: info,
+          agent: started.agent,
+          record: async (review) => {
+            await Storage.update<Record>(key(run.sessionID, run.runID), (record) => {
+              record.run.review = review
+            })
+            await RuntimeEvents.reviewUpdated({ sessionID: run.sessionID, runID: run.runID })
+          },
+        })
+          .catch(async (cause: unknown) => {
+            const error = "Automatic review: " + (cause instanceof Error ? cause.message : String(cause))
+            await Storage.update<Record>(key(run.sessionID, run.runID), (record) => {
+              record.run.reviewError = error
+            })
+            await RuntimeEvents.reviewUpdated({ ...run, error })
+          })
+          .catch((error) => log.error("failed to record automatic review", { runID: run.runID, error }))
+      }
     } catch (error) {
       if (error instanceof RuntimeEvents.ActiveRunError) {
         await reconcile(await read(run.sessionID, run.runID))

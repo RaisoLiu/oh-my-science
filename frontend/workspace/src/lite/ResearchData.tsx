@@ -32,8 +32,8 @@ function Import(props: Props) {
         bytes = await readCloudDataset(url, controller.signal)
       } else {
         const selected = file()
-        if (!selected) throw new Error("請選擇本機檔案。")
-        if (selected.size > datasetByteLimit) throw new Error("單檔上限為 8 MiB。")
+        if (!selected) throw new Error("Choose a local file.")
+        if (selected.size > datasetByteLimit) throw new Error("Each file can be up to 8 MiB.")
         bytes = new Uint8Array(await selected.arrayBuffer())
       }
       controller.signal.throwIfAborted()
@@ -47,10 +47,10 @@ function Import(props: Props) {
         const existing = await props.api.request("/file/raw", { signal: controller.signal }, { path })
         const data = await datasetBytes(existing)
         if (bytes.length !== data.length || !bytes.every((v, i) => v === data[i]))
-          throw new Error("專案已有同名檔案且內容不同，請另取檔名。")
+          throw new Error("A project file with this name has different content. Choose another filename.")
         setResult({ path, size: bytes.length, exists: true })
       } else {
-        if (!saved.ok) throw new Error("專案儲存失敗（HTTP " + saved.status + "）。")
+        if (!saved.ok) throw new Error("Could not save the file to the project (HTTP " + saved.status + ").")
         setResult({ path, size: bytes.length, exists: false })
       }
     } catch (e) {
@@ -60,10 +60,13 @@ function Import(props: Props) {
     }
   }
   return (
-    <section class="research-data" aria-label="資料集匯入">
-      <h3>匯入資料集</h3>
-      <p>將最多 8 MiB 的資料檔存至專案的 datasets/。支援 CSV、JSON、PNG、NetCDF、HDF5、FITS 及其他下列格式。</p>
-      <div class="research-actions" role="group" aria-label="資料來源">
+    <section class="research-data" aria-label="Dataset import">
+      <h3>Import a dataset</h3>
+      <p>
+        Save a data file of up to 8 MiB in the project’s datasets/ folder. Supported formats include CSV, JSON, PNG,
+        NetCDF, HDF5, and FITS.
+      </p>
+      <div class="research-actions" role="group" aria-label="Data sources">
         <button
           type="button"
           disabled={busy()}
@@ -85,7 +88,7 @@ function Import(props: Props) {
             setError("")
           }}
         >
-          本機檔案
+          Local file
         </button>
       </div>
       <form
@@ -98,7 +101,7 @@ function Import(props: Props) {
           when={source() === "cloud"}
           fallback={
             <label>
-              選擇資料檔
+              Choose data file
               <input
                 type="file"
                 disabled={busy()}
@@ -113,7 +116,7 @@ function Import(props: Props) {
           }
         >
           <label>
-            物件 HTTPS 網址
+            Object HTTPS URL
             <input
               type="password"
               value={address()}
@@ -123,7 +126,10 @@ function Import(props: Props) {
               onInput={(e) => setAddress(e.currentTarget.value)}
             />
           </label>
-          <p>可用公開物件或仍有效的簽名網址。瀏覽器直接下載，儲存空間需允許跨來源讀取。</p>
+          <p>
+            Use a public object or a valid signed URL. Your browser downloads the file directly, so the storage service
+            must allow cross-origin access.
+          </p>
           <button
             type="button"
             disabled={busy()}
@@ -132,11 +138,11 @@ function Import(props: Props) {
               setName("noaa-ghcnd-1763.csv")
             }}
           >
-            使用 NOAA 1763 年氣候資料範例
+            Use NOAA’s 1763 climate data sample
           </button>
         </Show>
         <label>
-          專案檔名
+          Project filename
           <input
             required
             value={name()}
@@ -146,14 +152,14 @@ function Import(props: Props) {
           />
         </label>
         <details>
-          <summary>支援格式</summary>
+          <summary>Supported formats</summary>
           <p>{datasetExtensions.replaceAll(",", "、")}</p>
         </details>
         <button
           type="submit"
           disabled={busy() || !name().trim() || (source() === "cloud" ? !address().trim() : !file())}
         >
-          {busy() ? "匯入中…" : "匯入專案"}
+          {busy() ? "Importing…" : "Import into project"}
         </button>
       </form>
       <Show when={error()}>
@@ -162,8 +168,8 @@ function Import(props: Props) {
       <Show when={result()}>
         {(r) => (
           <p role="status">
-            {r().exists ? "專案已有相同內容" : "已匯入"} · {r().path} · {r().size} bytes{" "}
-            <button onClick={() => props.onFile(r().path)}>開啟資料檔</button>
+            {r().exists ? "The project already has an identical copy" : "Imported"} · {r().path} · {r().size} bytes{" "}
+            <button onClick={() => props.onFile(r().path)}>Open data file</button>
           </p>
         )}
       </Show>

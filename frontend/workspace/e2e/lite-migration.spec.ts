@@ -18,11 +18,11 @@ test("a selected Claude Science export becomes a local chat with browsable files
     const zip = execFileSync("git", ["-C", dir, "archive", "--format=zip", tree])
     const project = (await createSdk().global.project.create({ name: "Pendulum lab" })).data!
     await page.goto(`/lite?project=${project.id}&session=new`)
-    await page.getByRole("button", { name: "專案管理", exact: true }).click()
-    await page.getByRole("button", { name: "匯入 Claude Science", exact: true }).click()
-    const panel = page.getByRole("region", { name: "匯入 Claude Science", exact: true })
-    await panel.getByLabel("匯入目的專案").selectOption(project.id)
-    await panel.getByLabel("對話 JSON").setInputFiles({
+    await page.getByRole("button", { name: "Project manager", exact: true }).click()
+    await page.getByRole("button", { name: "Import from Claude Science", exact: true }).click()
+    const panel = page.getByRole("region", { name: "Import from Claude Science", exact: true })
+    await panel.getByLabel("Import destination project").selectOption(project.id)
+    await panel.getByLabel("Conversation JSON").setInputFiles({
       name: "pendulum.json",
       mimeType: "application/json",
       buffer: Buffer.from(
@@ -36,23 +36,23 @@ test("a selected Claude Science export becomes a local chat with browsable files
       ),
     })
     await panel
-      .getByLabel("產物 ZIP")
+      .getByLabel("Artifact ZIP")
       .setInputFiles({ name: "artifacts.zip", mimeType: "application/zip", buffer: zip })
     await panel
-      .getByLabel("其他研究檔案")
+      .getByLabel("Additional research files")
       .setInputFiles({ name: "readings.csv", mimeType: "text/csv", buffer: Buffer.from("period\n1.8\n") })
-    await panel.getByRole("button", { name: "複製到專案" }).click()
-    await expect(panel.getByRole("status")).toContainText("2 則訊息 · 2 個檔案")
+    await panel.getByRole("button", { name: "Copy to project" }).click()
+    await expect(panel.getByRole("status")).toContainText("Messages: 2 · Files: 2")
     await page.screenshot({ path: info.outputPath("lite-science-import.png") })
-    await panel.getByRole("button", { name: "繼續研究" }).click()
+    await panel.getByRole("button", { name: "Continue research" }).click()
     await expect(page.getByTestId("lite-transcript")).toContainText("The period was 1.8 seconds.")
-    await page.getByRole("button", { name: "檔案", exact: true }).click()
-    await page.getByRole("button", { name: "對話產物", exact: true }).click()
+    await page.getByRole("button", { name: "Files", exact: true }).click()
+    await page.getByRole("button", { name: "Conversation artifacts", exact: true }).click()
     for (const name of ["claude-science", "artifacts", "report.md"])
       await page.getByRole("button", { name, exact: true }).click()
     await expect(page.getByRole("heading", { name: "Imported observation" })).toBeVisible()
-    await page.getByRole("textbox", { name: "訊息", exact: true }).fill("Reply with E2E_OK_774321")
-    await page.getByRole("button", { name: "送出", exact: true }).click()
+    await page.getByRole("textbox", { name: "Message", exact: true }).fill("Reply with E2E_OK_774321")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
     await expect(page.locator('[data-role="assistant"]').getByText("E2E_OK_774321", { exact: true })).toBeVisible({
       timeout: 20000,
     })

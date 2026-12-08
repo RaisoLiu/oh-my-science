@@ -83,31 +83,31 @@ function Panel(props: Props) {
   const display = (status: Status) =>
     set({ status, review: undefined, checks: undefined, issues: undefined, diff: undefined, pull: undefined })
   const refresh = async () => display(await api<Status>("/api/repo/status"))
-  onMount(() => void action("讀取中", refresh))
+  onMount(() => void action("Loading", refresh))
   const publishPath = () => "/session/" + encodeURIComponent(props.sessionID ?? "") + "/github"
   return (
-    <section class="lite-github" aria-label="GitHub 儲存庫">
+    <section class="lite-github" aria-label="GitHub repository">
       <header>
         <div class="gh-summary">
           <Show when={state.status}>
             {(status) => (
               <>
-                <h2>{repository() || "本機儲存庫"}</h2>
+                <h2>{repository() || "Local repository"}</h2>
                 <div>
-                  <code>{status().branch || "HEAD"}</code> <code>{status().head || "尚無提交"}</code>
+                  <code>{status().branch || "HEAD"}</code> <code>{status().head || "No commits yet"}</code>
                 </div>
               </>
             )}
           </Show>
         </div>
-        <button onClick={() => void action("更新中", refresh)} disabled={!!state.busy}>
-          重新整理
+        <button onClick={() => void action("Refreshing", refresh)} disabled={!!state.busy}>
+          Refresh
         </button>
       </header>
       <Show when={props.onSettings}>
         {(open) => (
           <button type="button" onClick={() => open()("credentials", "github-app-credential")}>
-            設定 GitHub App 憑證
+            Configure GitHub App credentials
           </button>
         )}
       </Show>
@@ -126,21 +126,21 @@ function Panel(props: Props) {
         <button
           disabled={!!state.busy}
           onClick={() =>
-            void action("建立儲存庫", async () => {
+            void action("Creating repository", async () => {
               set("status", await api<Status>("/api/repo/init", {}))
             })
           }
         >
-          在此專案建立 Git 儲存庫
+          Create a Git repository in this project
         </button>
       </Show>
       <Show when={state.status}>
         {(status) => (
           <>
             <details open={!status().github}>
-              <summary>設定儲存庫</summary>
+              <summary>Repository settings</summary>
               <label>
-                GitHub 遠端網址
+                GitHub remote URL
                 <input
                   placeholder="https://github.com/owner/repo.git"
                   value={state.origin}
@@ -150,16 +150,16 @@ function Panel(props: Props) {
               <button
                 disabled={!!state.busy || !state.origin.trim()}
                 onClick={() =>
-                  void action("設定遠端", async () => {
+                  void action("Configuring remote", async () => {
                     display(await api<Status>("/api/repo/remote", { url: state.origin.trim() }))
                     set("origin", "")
                   })
                 }
               >
-                設定 origin
+                Set origin
               </button>
               <label>
-                新分支名稱
+                New branch name
                 <input
                   placeholder="feature/report"
                   value={state.branch}
@@ -169,22 +169,22 @@ function Panel(props: Props) {
               <button
                 disabled={!!state.busy || !state.branch.trim()}
                 onClick={() =>
-                  void action("建立分支", async () => {
+                  void action("Creating branch", async () => {
                     display(await api<Status>("/api/repo/branch", { branch: state.branch.trim() }))
                     set("branch", "")
                   })
                 }
               >
-                建立並切換分支
+                Create and switch to branch
               </button>
               <p>
-                遠端操作使用 GitHub App。讀取需 Issues、Checks 權限，推送需 Contents 寫入權限，建立 PR 需 Pull requests
-                寫入權限。
+                Remote operations use a GitHub App. It needs read access to Issues and Checks, write access to Contents
+                for pushes, and write access to Pull requests to create a pull request.
               </p>
             </details>
             <section>
-              <h3>工作目錄</h3>
-              <p>{status().clean ? "沒有待提交的變更" : status().counts.total + " 個變更"}</p>
+              <h3>Working tree</h3>
+              <p>{status().clean ? "Working tree clean" : "Changes: " + status().counts.total}</p>
               <Show when={!status().clean}>
                 <ul class="gh-paths">
                   <For each={status().files}>
@@ -197,71 +197,76 @@ function Panel(props: Props) {
                 </ul>
                 <button
                   disabled={!!state.busy}
-                  onClick={() => void action("讀取差異", async () => set("diff", await api<Diff>("/api/repo/diff")))}
+                  onClick={() =>
+                    void action("Loading diff", async () => set("diff", await api<Diff>("/api/repo/diff")))
+                  }
                 >
-                  查看已追蹤檔案差異
+                  View tracked file changes
                 </button>
                 <Show when={state.diff}>
                   {(value) => (
                     <pre>
-                      {value().text || "沒有已追蹤檔案的差異"}
-                      {value().truncated ? "\n…(預覽已截斷)" : ""}
+                      {value().text || "No tracked file changes"}
+                      {value().truncated ? "\n…(preview truncated)" : ""}
                     </pre>
                   )}
                 </Show>
                 <label>
-                  提交訊息
+                  Commit message
                   <input value={state.message} onInput={(e) => set("message", e.currentTarget.value)} />
                 </label>
                 <button
                   disabled={!!state.busy || !state.message.trim()}
                   onClick={() =>
-                    void action("提交中", async () => {
+                    void action("Committing", async () => {
                       const result = await api<{ committed: boolean }>("/api/repo/commit", {
                         message: state.message.trim(),
                       })
-                      set({ message: "", notice: result.committed ? "已提交工作目錄變更。" : "沒有可提交的變更。" })
+                      set({
+                        message: "",
+                        notice: result.committed ? "Committed working tree changes." : "No changes to commit.",
+                      })
                       await refresh()
                     })
                   }
                 >
-                  提交全部變更
+                  Commit all changes
                 </button>
               </Show>
             </section>
             <Show when={repository()}>
               <section>
-                <h3>遠端儲存庫</h3>
+                <h3>Remote repository</h3>
                 <div class="gh-actions">
                   <button
                     disabled={!!state.busy}
                     onClick={() =>
-                      void action("讀取 issue", async () => set("issues", await api<Issue[]>("/api/repo/issues")))
+                      void action("Loading issues", async () => set("issues", await api<Issue[]>("/api/repo/issues")))
                     }
                   >
-                    讀取 issues
+                    Load issues
                   </button>
                   <button
                     disabled={!!state.busy || !status().revision}
                     onClick={() =>
-                      void action("讀取檢查", async () => set("checks", await api<Checks>("/api/repo/checks")))
+                      void action("Loading checks", async () => set("checks", await api<Checks>("/api/repo/checks")))
                     }
                   >
-                    讀取 checks
+                    Load checks
                   </button>
                 </div>
                 <Show when={state.issues}>
                   {(issues) => (
                     <div class="gh-list">
-                      <For each={issues()} fallback={<p>沒有顯示中的開放 issue。</p>}>
+                      <For each={issues()} fallback={<p>No open issues to display.</p>}>
                         {(issue) => (
                           <details>
                             <summary>
                               #{issue.number} {issue.title}
                             </summary>
-                            <p>{issue.body || "未提供說明。"}</p>
+                            <p>{issue.body || "No description provided."}</p>
                             <a href={issue.url} target="_blank" rel="noreferrer">
-                              在 GitHub 查看
+                              View on GitHub
                             </a>
                           </details>
                         )}
@@ -273,7 +278,7 @@ function Panel(props: Props) {
                   {(v) => (
                     <div class="gh-list">
                       <small>
-                        {v().commit.slice(0, 7)} · {v().total} 項檢查
+                        {v().commit.slice(0, 7)} · Checks: {v().total}
                       </small>
                       <For each={v().checks}>
                         {(check) => (
@@ -287,18 +292,18 @@ function Panel(props: Props) {
                 </Show>
               </section>
               <section>
-                <h3>推送分支</h3>
-                <Show when={props.sessionID} fallback={<p>開啟專案對話後即可審核和推送。</p>}>
+                <h3>Push branch</h3>
+                <Show when={props.sessionID} fallback={<p>Open a project conversation to review and push changes.</p>}>
                   <button
                     disabled={!!state.busy || !status().revision}
                     onClick={() =>
-                      void action("核對推送目標", async () => {
+                      void action("Checking push target", async () => {
                         set("review", undefined)
                         set("review", await api<Review>(publishPath() + "/review", {}))
                       })
                     }
                   >
-                    核對推送版本
+                    Review commit to push
                   </button>
                   <Show when={state.review}>
                     {(review) => (
@@ -313,18 +318,18 @@ function Panel(props: Props) {
                         <button
                           disabled={!!state.busy}
                           onClick={() =>
-                            void action("推送中", async () => {
+                            void action("Pushing", async () => {
                               const approved = review()
                               const receipt = await api<{ commit: string }>(publishPath() + "/publish", {
                                 id: approved.id,
                                 commit: approved.commit,
                               })
                               await refresh()
-                              set("notice", "已驗證遠端提交 " + receipt.commit.slice(0, 7))
+                              set("notice", "Verified remote commit " + receipt.commit.slice(0, 7))
                             })
                           }
                         >
-                          確認推送此提交
+                          Confirm push
                         </button>
                       </div>
                     )}
@@ -332,13 +337,13 @@ function Panel(props: Props) {
                 </Show>
               </section>
               <section>
-                <h3>建立 draft PR</h3>
+                <h3>Create a draft pull request</h3>
                 <label>
-                  目標分支
+                  Base branch
                   <input value={state.base} onInput={(e) => set("base", e.currentTarget.value)} />
                 </label>
                 <label>
-                  PR 標題
+                  PR title
                   <input value={state.title} onInput={(e) => set("title", e.currentTarget.value)} />
                 </label>
                 <p>
@@ -356,7 +361,7 @@ function Panel(props: Props) {
                     state.base.trim() === status().branch
                   }
                   onClick={() =>
-                    void action("建立草稿", async () => {
+                    void action("Creating draft", async () => {
                       const pull = await api<Pull>("/api/repo/draft", {
                         repository: repository(),
                         branch: status().branch,
@@ -368,7 +373,7 @@ function Panel(props: Props) {
                     })
                   }
                 >
-                  確認建立草稿 PR
+                  Confirm draft pull request
                 </button>
                 <Show when={state.pull}>
                   {(pr) => (

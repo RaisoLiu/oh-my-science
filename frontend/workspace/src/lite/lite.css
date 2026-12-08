@@ -90,11 +90,12 @@ p {
     system-ui,
     sans-serif;
   display: grid;
-  grid-template-columns: 246px minmax(0, 1fr);
+  --nav-width: 58px;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
   overflow: hidden;
 }
 .lite-shell.panel-open {
-  grid-template-columns: 230px minmax(310px, 1fr) minmax(340px, 36%);
+  grid-template-columns: var(--nav-width) minmax(310px, 1fr) minmax(340px, 36%);
 }
 .lite-nav {
   display: flex;
@@ -406,12 +407,19 @@ p {
   gap: 10px;
   margin-top: 3px;
 }
-.lite-compose-actions > span {
+.lite-compose-actions > .lite-shortcut-hint {
   font-size: 10px;
   color: #78857a;
   margin-left: auto;
 }
+.lite-model > span:not(.lite-icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lite-model {
+  min-width: 0;
   font-size: 12px;
   color: #43624e;
   padding: 5px 6px;
@@ -571,6 +579,18 @@ p {
 }
 .lite-worker-line small {
   white-space: nowrap;
+}
+.lite-review-input {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lite-review-input summary {
+  cursor: pointer;
+}
+.lite-review-input pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .lite-worker + .lite-worker {
   border-top: 1px solid var(--rule);
@@ -750,10 +770,10 @@ p {
 }
 @media (max-width: 1050px) {
   .lite-shell {
-    grid-template-columns: 205px minmax(0, 1fr);
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
   }
   .lite-shell.panel-open {
-    grid-template-columns: 180px minmax(260px, 1fr) minmax(315px, 37%);
+    grid-template-columns: var(--nav-width) minmax(260px, 1fr) minmax(315px, 37%);
   }
   .lite-nav {
     padding-inline: 12px;
@@ -768,7 +788,69 @@ p {
     padding-inline: 22px;
   }
 }
-@media (max-width: 780px) {
+@media (min-width: 781px) and (hover: hover), (min-width: 781px) and (pointer: fine) {
+  .lite-nav {
+    position: relative;
+    z-index: 3;
+    align-self: stretch;
+    width: var(--nav-width);
+    padding: 18px 8px 12px;
+    overflow: hidden auto;
+    transition:
+      width 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+  .lite-nav:is(.nav-hovered, :has(:focus-visible)) {
+    width: 246px;
+    box-shadow: 8px 0 20px #1b352014;
+  }
+  .lite-nav .lite-brand {
+    white-space: nowrap;
+    padding: 0 6px 20px;
+  }
+  .lite-brand-mark,
+  .lite-project-wrap,
+  .lite-nav-tools,
+  .lite-nav footer {
+    flex-shrink: 0;
+  }
+  .lite-nav .lite-new,
+  .lite-nav .lite-nav-row {
+    justify-content: flex-start;
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+  .lite-nav .lite-nav-label {
+    height: 17px;
+    margin: 13px 9px 3px;
+    white-space: nowrap;
+  }
+  .lite-nav:not(.nav-hovered):not(:has(:focus-visible))
+    :is(
+      .lite-brand > span:not(.lite-brand-mark),
+      .lite-brand small,
+      .lite-nav-row > span:not(.lite-icon),
+      .lite-new > span:not(.lite-icon),
+      .lite-nav-label,
+      .lite-nav-empty,
+      .lite-project-wrap .lite-icon:last-child
+    ) {
+    opacity: 0;
+  }
+  .lite-nav:not(.nav-hovered):not(:has(:focus-visible)) .lite-project-wrap select {
+    opacity: 0;
+  }
+  .lite-nav .lite-recents {
+    overflow-x: hidden;
+    scrollbar-width: thin;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lite-nav {
+    transition: none;
+  }
+}
+@media (max-width: 780px), (hover: none) and (pointer: coarse) {
   .lite-shell,
   .lite-shell.panel-open {
     grid-template-columns: 1fr;
@@ -829,8 +911,12 @@ p {
   .lite-drawer > header {
     height: 49px;
   }
-  .lite-compose-actions > span {
-    font-size: 9px;
+  .lite-shortcut-hint {
+    display: none;
+  }
+  .lite-compose-actions .lite-send {
+    margin-left: auto;
+    flex-shrink: 0;
   }
   .lite-workers {
     margin-left: 0;
@@ -873,7 +959,7 @@ p {
 }
 
 .lite-shell.advanced-open {
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
 }
 .lite-shell.advanced-open .lite-main {
   display: none;
@@ -890,8 +976,8 @@ p {
   padding: 1rem;
 }
 .lite-workspace-body .lite-workbench {
-  background: var(--background-base);
-  color: var(--text-base);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
 }
 .lite-projects {
   color: var(--ink);
@@ -906,15 +992,13 @@ p {
 }
 .lite-project-actions input,
 .lite-projects button,
-.lite-decision-actions button,
-.lite-access-confirm button {
+.lite-decision-actions button {
   border: 1px solid var(--rule);
   border-radius: 6px;
   padding: 0.25rem 0.7rem;
   background: var(--paper);
 }
-.lite-projects button[aria-pressed="true"],
-.lite-access-confirm button:first-of-type {
+.lite-projects button[aria-pressed="true"] {
   color: var(--green);
   border-color: currentColor;
 }
@@ -940,7 +1024,7 @@ p {
   gap: 0.65rem;
   color: var(--green);
   font-size: 0.85rem;
-  font-weight: 550;
+  font-weight: var(--font-weight-emphasis, 550);
   margin: 0.6rem auto 1rem;
   width: min(100%, 930px);
   padding: 0 clamp(20px, 4vw, 65px);
@@ -1009,7 +1093,6 @@ p {
   border-radius: 5px;
   padding: 2px 6px;
 }
-.lite-access-confirm,
 .lite-decision-actions {
   display: flex;
   align-items: center;
@@ -1045,7 +1128,7 @@ p {
 .lite-decision-actions {
   margin-top: 8px;
 }
-@media (max-width: 780px) {
+@media (max-width: 780px), (hover: none) and (pointer: coarse) {
   .lite-shell.advanced-open {
     grid-template-columns: minmax(0, 1fr);
   }

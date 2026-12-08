@@ -258,6 +258,10 @@ export namespace RuntimeEvents {
     return notify(event)
   }
 
+  export function reviewUpdated(input: { sessionID: string; runID: string; error?: string }) {
+    return append({ ...input, type: "lite.review.updated", properties: input.error ? { error: input.error } : {} })
+  }
+
   async function appendProgress(input: { sessionID: string; runID: string; entries: ProgressEntry[] }) {
     const events: Event[] = []
     await Storage.upsert<Journal>(key(input.sessionID), (current) => {

@@ -48,9 +48,9 @@ export default function Projects(props: {
     if (
       archived &&
       !(await confirmDialog(dialog, {
-        title: "封存 " + projectName(p) + "？",
-        message: "保留檔案與對話，可隨時還原。",
-        confirmLabel: "封存",
+        title: "Archive " + projectName(p) + "?",
+        message: "Files and conversations stay in the project. You can restore it at any time.",
+        confirmLabel: "Archive",
       }))
     )
       return
@@ -78,19 +78,19 @@ export default function Projects(props: {
     <section class="lite-projects">
       <div class="lite-project-actions">
         <input
-          aria-label="搜尋專案"
-          placeholder="搜尋專案"
+          aria-label="Search projects"
+          placeholder="Search projects"
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
-        <button onClick={create}>新增或匯入專案</button>
+        <button onClick={create}>Create or import project</button>
         <button aria-expanded={migration()} onClick={() => setMigration(!migration())}>
-          匯入 Claude Science
+          Import from Claude Science
         </button>
-        <button onClick={() => dialog.show(() => <DialogSelectServer />)}>切換伺服器</button>
+        <button onClick={() => dialog.show(() => <DialogSelectServer />)}>Switch server</button>
       </div>
       <Show when={migration()}>
-        <Suspense fallback={<p>載入中…</p>}>
+        <Suspense fallback={<p>Loading…</p>}>
           <ScienceMigration projects={projects() ?? []} onOpen={props.onSelect} />
         </Suspense>
       </Show>
@@ -98,7 +98,7 @@ export default function Projects(props: {
         <p role="alert">{error()}</p>
       </Show>
       <ul>
-        <For each={filtered()} fallback={<li>{projects.loading ? "載入中…" : "沒有符合的專案"}</li>}>
+        <For each={filtered()} fallback={<li>{projects.loading ? "Loading…" : "No matching projects"}</li>}>
           {(p) => (
             <li>
               <div>
@@ -106,13 +106,13 @@ export default function Projects(props: {
                 <small>{p.worktree}</small>
               </div>
               <Show when={!p.time.archived}>
-                <button onClick={() => props.onSelect(p.id)}>開啟</button>
+                <button onClick={() => props.onSelect(p.id)}>Open</button>
                 <button aria-pressed={pinned(p)} onClick={() => projectPrefs.toggleFavorite(p.id, p.worktree)}>
-                  收藏
+                  Favorite
                 </button>
               </Show>
               <button disabled={!!busy()} onClick={() => void archive(p)}>
-                {p.time.archived ? "還原" : "封存"}
+                {p.time.archived ? "Restore" : "Archive"}
               </button>
             </li>
           )}

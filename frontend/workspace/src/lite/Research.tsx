@@ -8,7 +8,8 @@ const Literature = lazy(() => import("./Literature"))
 const ResearchData = lazy(() => import("./ResearchData"))
 const Bundle = lazy(() => import("./ResearchBundle"))
 const planPath = "RESEARCH_PLAN.md"
-const template = "# 研究計畫\n\n## 問題與假設\n\n## 資料來源\n\n## 分析方法\n\n## 驗證標準與限制\n\n## 交付成果\n"
+const template =
+  "# Research plan\n\n## Question and hypothesis\n\n## Data sources\n\n## Analysis methods\n\n## Validation criteria and limitations\n\n## Deliverables\n"
 type Props = {
   api: ProjectApi
   directory: string
@@ -32,7 +33,7 @@ function Plan(props: Props) {
     if (response.status === 404) return recover(template, "absent")
     const body = await json<FileContent>(response)
     if (!body.revision || body.truncated || body.encoding || body.writable === false)
-      throw new Error("研究計畫無法完整編輯，請從檔案面板開啟原檔。")
+      throw new Error("The full plan cannot be edited here. Open the original from Files.")
     return recover(body.content, body.revision)
   })
   const value = () => edited() ?? plan()?.content ?? ""
@@ -49,16 +50,16 @@ function Plan(props: Props) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: planPath, content, expectedRevision: stored.revision }),
       })
-      if (response.status === 409) throw new Error("檔案已由其他人修改。草稿已保留，可複製後重新讀取。")
+      if (response.status === 409) throw new Error("Someone changed this file. Copy your draft before reloading.")
       const result = await json<FileContent>(response)
-      if (!result.revision) throw new Error("伺服器沒有回傳儲存版本。")
+      if (!result.revision) throw new Error("The server did not return the saved revision.")
       mutate({ content, revision: result.revision })
       if (edited() === content || edited() === undefined) {
         setEdited(undefined)
         discardFileDraft(props.directory, planPath, "project", undefined, server)
       } else
         rememberFileDraft(props.directory, planPath, edited()!, content, "project", undefined, result.revision, server)
-      setStatus("已儲存 RESEARCH_PLAN.md")
+      setStatus("Saved RESEARCH_PLAN.md")
     } catch (err) {
       setError(failure(err))
     } finally {
@@ -66,17 +67,17 @@ function Plan(props: Props) {
     }
   }
   return (
-    <section aria-label="研究計畫">
+    <section aria-label="Research plan">
       <div class="research-heading">
-        <h3>研究計畫</h3>
+        <h3>Research plan</h3>
         <small>{planPath}</small>
       </div>
       <Show
         when={!plan.error && plan()}
-        fallback={<p role="status">{plan.error ? failure(plan.error) : "載入研究計畫…"}</p>}
+        fallback={<p role="status">{plan.error ? failure(plan.error) : "Loading research plan…"}</p>}
       >
         <textarea
-          aria-label="研究計畫 Markdown"
+          aria-label="Research plan Markdown"
           value={value()}
           onInput={(e) => {
             setEdited(e.currentTarget.value)
@@ -98,13 +99,18 @@ function Plan(props: Props) {
             disabled={busy() || (plan()?.revision !== "absent" && edited() === undefined)}
             onClick={() => void save()}
           >
-            儲存計畫
+            Save plan
           </button>
           <button
             disabled={!value().trim()}
-            onClick={() => props.onDraft("請依照以下研究計畫工作，記錄資料來源、分析程式和驗證結果。\n\n" + value())}
+            onClick={() =>
+              props.onDraft(
+                "Follow this research plan. Record the data sources, analysis code, and verification results.\n\n" +
+                  value(),
+              )
+            }
           >
-            帶入對話草稿
+            Use plan in conversation
           </button>
           <Show when={error()}>
             <button
@@ -116,13 +122,13 @@ function Plan(props: Props) {
                 void refetch()
               }}
             >
-              捨棄草稿並重讀
+              Discard draft and reload
             </button>
           </Show>
         </div>
       </Show>
       <Show when={plan.error}>
-        <button onClick={() => void refetch()}>重新讀取</button>
+        <button onClick={() => void refetch()}>Reload</button>
       </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>
@@ -137,24 +143,24 @@ export default function Research(props: Props) {
   const [tab, select] = createSignal<"plan" | "literature" | "data" | "bundle">("plan")
   return (
     <section class="lite-research">
-      <nav aria-label="研究流程">
+      <nav aria-label="Research workflow">
         <button aria-pressed={tab() === "plan"} onClick={() => select("plan")}>
-          研究計畫
+          Research plan
         </button>
         <button aria-pressed={tab() === "literature"} onClick={() => select("literature")}>
-          文獻
+          Literature
         </button>
         <button aria-pressed={tab() === "data"} onClick={() => select("data")}>
-          資料
+          Data
         </button>
         <button aria-pressed={tab() === "bundle"} onClick={() => select("bundle")}>
-          重現與匯出
+          Reproducibility and export
         </button>
       </nav>
       <div hidden={tab() !== "plan"}>
         <Plan {...props} />
       </div>
-      <Suspense fallback={<p>載入中…</p>}>
+      <Suspense fallback={<p>Loading…</p>}>
         <Show when={tab() === "literature"}>
           <Literature {...props} />
         </Show>

@@ -2,11 +2,11 @@ import type { useSDK } from "@/context/sdk"
 import type { useSync } from "@/context/sync"
 
 export const sessionCommands = [
-  ["status", "狀態"],
-  ["compact", "壓縮上下文"],
-  ["handoff", "交接並壓縮"],
-  ["checkpoint", "儲存檢查點"],
-  ["stop", "停止工作"],
+  ["status", "Status"],
+  ["compact", "Compact context"],
+  ["handoff", "Hand off and compact"],
+  ["checkpoint", "Save checkpoint"],
+  ["stop", "Stop work"],
 ] as const
 
 export async function runSessionCommand(

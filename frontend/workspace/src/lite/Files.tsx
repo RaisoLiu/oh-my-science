@@ -54,34 +54,34 @@ export default function Files(props: {
         when={props.path}
         fallback={
           <>
-            <div class="lite-source-picker" aria-label="檔案來源">
+            <div class="lite-source-picker" aria-label="File source">
               <button aria-pressed={props.scope === "project" && !state.root} onClick={() => chooseSource("project")}>
-                專案檔案
+                Project files
               </button>
               <Show when={props.sessionID}>
                 <button aria-pressed={props.scope === "session"} onClick={() => chooseSource("session")}>
-                  對話產物
+                  Conversation artifacts
                 </button>
               </Show>
             </div>
             <Show when={grants()?.length}>
               <label class="lite-connected">
-                已連結資料夾
+                Linked folder
                 <select
-                  aria-label="已連結資料夾"
+                  aria-label="Linked folder"
                   value={state.root}
                   onChange={(e) => chooseSource("project", e.currentTarget.value)}
                 >
-                  <option value="">選擇資料夾</option>
+                  <option value="">Choose folder</option>
                   <For each={grants()}>{(grant) => <option value={grant.path}>{grant.path}</option>}</For>
                 </select>
               </label>
             </Show>
             <div class="lite-crumb">
-              <button onClick={() => browse(state.root)}>根目錄</button>
+              <button onClick={() => browse(state.root)}>Root folder</button>
               <Show when={state.folder && state.folder !== state.root}>
                 <span> / {state.folder.slice(state.root.length).replace(/^\//, "")}</span>
-                <button onClick={() => browse(state.folder.split("/").slice(0, -1).join("/"))}>上一層</button>
+                <button onClick={() => browse(state.folder.split("/").slice(0, -1).join("/"))}>Up one level</button>
               </Show>
             </div>
             <ErrorBoundary
@@ -94,13 +94,13 @@ export default function Files(props: {
                       reset()
                     }}
                   >
-                    重試
+                    Retry
                   </button>
                 </div>
               )}
             >
-              <Show when={!nodes.loading} fallback={<p>讀取檔案清單…</p>}>
-                <For each={nodes()} fallback={<p>此目錄沒有檔案。</p>}>
+              <Show when={!nodes.loading} fallback={<p>Loading files…</p>}>
+                <For each={nodes()} fallback={<p>This folder is empty.</p>}>
                   {(node) => (
                     <button
                       class="lite-file-row"
@@ -121,9 +121,9 @@ export default function Files(props: {
         }
       >
         <div class="lite-crumb">
-          <button onClick={() => browse(props.path?.split("/").slice(0, -1).join("/") ?? "")}>← 檔案</button>
+          <button onClick={() => browse(props.path?.split("/").slice(0, -1).join("/") ?? "")}>← Files</button>
           <a href={raw()} target="_blank" rel="noopener noreferrer">
-            開啟原檔 ↗
+            Open original ↗
           </a>
         </div>
         <h3 class="lite-filename">{name()}</h3>
@@ -131,13 +131,13 @@ export default function Files(props: {
         <Show when={props.path} keyed>
           {(_path) => (
             <ErrorBoundary fallback={(err) => <p role="alert">{failure(err)}</p>}>
-              <Suspense fallback={<p>載入預覽…</p>}>
+              <Suspense fallback={<p>Loading preview…</p>}>
                 <Switch>
                   <Match when={isImage()}>
                     <button
                       class="lite-image"
                       classList={{ zoom: state.zoom }}
-                      aria-label="切換圖片縮放"
+                      aria-label="Toggle image zoom"
                       onClick={() => set("zoom", !state.zoom)}
                     >
                       <img src={raw()} alt={name()} />
@@ -148,7 +148,7 @@ export default function Files(props: {
                   </Match>
                   <Match when={content()}>
                     {(data) => (
-                      <Show when={data().encoding !== "base64"} fallback={<p>此檔案可透過上方連結開啟。</p>}>
+                      <Show when={data().encoding !== "base64"} fallback={<p>Use the link above to open this file.</p>}>
                         <Show when={isMarkdown()} fallback={<pre class="lite-source">{data().content}</pre>}>
                           <Markdown
                             text={data().content}
@@ -160,7 +160,7 @@ export default function Files(props: {
                           />
                         </Show>
                         <Show when={data().truncated}>
-                          <p>目前僅顯示檔案開頭。</p>
+                          <p>Preview shows the beginning of the file.</p>
                         </Show>
                       </Show>
                     )}

@@ -57,14 +57,14 @@ function Reference(props: { paper: Paper }) {
       </small>
       <Show when={props.paper.abstract}>
         <details>
-          <summary>來源摘要</summary>
+          <summary>Source abstract</summary>
           <p>{props.paper.abstract}</p>
         </details>
       </Show>
       <Show when={paperURL(props.paper.pdf)}>
         {(url) => (
           <a href={url()} target="_blank" rel="noopener noreferrer">
-            開啟全文連結
+            Open full text
           </a>
         )}
       </Show>
@@ -101,9 +101,10 @@ function Panel(props: Props) {
         return
       }
       const item = await json<FileContent>(response)
-      if (!item.revision || item.truncated || item.type !== "text") throw new Error("無法完整讀取文獻庫。")
+      if (!item.revision || item.truncated || item.type !== "text")
+        throw new Error("The complete library could not be read.")
       const data = PaperLibrary.safeParse(JSON.parse(item.content))
-      if (!data.success) throw new Error("literature-library.json 格式不符，請檢查專案檔案。")
+      if (!data.success) throw new Error("The project’s literature-library.json has an invalid format.")
       setLibrary({ entries: data.data.entries, revision: item.revision })
     } catch (error) {
       if (!abort.signal.aborted) {
@@ -143,7 +144,8 @@ function Panel(props: Props) {
       signal: abort.signal,
       body: JSON.stringify({ path, content, expectedRevision }),
     })
-    if (response.status === 409) throw new Error("專案檔案已更新。請重新讀取文獻庫，再儲存筆記。")
+    if (response.status === 409)
+      throw new Error("The project file has changed. Reload the library before saving your notes.")
     return json<FileContent>(response)
   }
   async function edit(entries: LibraryEntry[]) {
@@ -157,7 +159,7 @@ function Panel(props: Props) {
         JSON.stringify({ version: 1, entries } satisfies PaperLibrary, null, 2) + "\n",
         prior.revision,
       )
-      if (!saved.revision) throw new Error("伺服器未確認文獻庫版本。請重新讀取。")
+      if (!saved.revision) throw new Error("The server did not confirm the library version. Reload the library.")
       setLibrary({ entries, revision: saved.revision })
       setRemoving(undefined)
       setNotes((drafts) =>
@@ -206,20 +208,20 @@ function Panel(props: Props) {
     }
   }
   return (
-    <section class="lite-literature" aria-label="文獻研究">
-      <div class="lit-tabs" role="group" aria-label="文獻研究頁籤">
+    <section class="lite-literature" aria-label="Literature research">
+      <div class="lit-tabs" role="group" aria-label="Literature tabs">
         <button aria-pressed={view() === "search"} onClick={() => setView("search")}>
-          搜尋文獻
+          Find papers
         </button>
         <button aria-pressed={view() === "library"} onClick={() => setView("library")}>
-          專案文獻庫（{library()?.entries.length ?? "…"}）
+          Project library ({library()?.entries.length ?? "…"})
         </button>
       </div>
       <Show when={fileError()}>
         <p role="alert">
           {fileError()}{" "}
           <button disabled={saving()} onClick={() => void loadLibrary()}>
-            重新讀取文獻庫
+            Reload library
           </button>
         </p>
       </Show>
@@ -231,16 +233,16 @@ function Panel(props: Props) {
           }}
         >
           <label>
-            文獻關鍵字
+            Search terms
             <input
               type="search"
               value={query()}
-              placeholder="例如：atomic clock gravitational redshift"
+              placeholder="e.g. atomic clock gravitational redshift"
               onInput={(e) => setQuery(e.currentTarget.value)}
             />
           </label>
           <fieldset>
-            <legend>搜尋資料庫</legend>
+            <legend>Databases to search</legend>
             <div class="lit-sources">
               <For each={databases}>
                 {(name) => (
@@ -259,7 +261,7 @@ function Panel(props: Props) {
             </div>
           </fieldset>
           <button type="submit" disabled={!query().trim() || !sources().length || searching()}>
-            {searching() ? "搜尋中…" : "搜尋"}
+            {searching() ? "Searching…" : "Search"}
           </button>
           <Show when={searching()}>
             <button
@@ -269,7 +271,7 @@ function Panel(props: Props) {
                 setSearching(false)
               }}
             >
-              取消搜尋
+              Cancel search
             </button>
           </Show>
         </form>
@@ -279,12 +281,13 @@ function Panel(props: Props) {
         <Show when={result()}>
           {(found) => (
             <>
-              <h3>搜尋結果（{found().data.candidates.length}）</h3>
-              <ul class="lit-reports" aria-label="資料庫回應">
+              <h3>Search results ({found().data.candidates.length})</h3>
+              <ul class="lit-reports" aria-label="Database responses">
                 <For each={found().data.sources}>
                   {(s) => (
                     <li>
-                      {s.source} · {s.error ? "失敗：" + s.error : s.count + " 筆" + (s.via ? "，經由 " + s.via : "")}
+                      {s.source} ·{" "}
+                      {s.error ? "Failed: " + s.error : "Results: " + s.count + (s.via ? " via " + s.via : "")}
                     </li>
                   )}
                 </For>
@@ -299,7 +302,7 @@ function Panel(props: Props) {
                       }
                       onClick={() => add(paper)}
                     >
-                      {library()?.entries.some((e) => paperID(e.paper) === paperID(paper)) ? "已收藏" : "加入文獻庫"}
+                      {library()?.entries.some((e) => paperID(e.paper) === paperID(paper)) ? "Saved" : "Add to library"}
                     </button>
                   </article>
                 )}
@@ -309,26 +312,29 @@ function Panel(props: Props) {
         </Show>
       </Show>
       <Show when={view() === "library"}>
-        <h3>專案文獻庫</h3>
+        <h3>Project library</h3>
         <Show when={library()}>
           {(data) => (
             <>
-              <Show when={data().entries.length} fallback={<p>搜尋文獻後，可在這裡整理引用與證據筆記。</p>}>
+              <Show
+                when={data().entries.length}
+                fallback={<p>Search for papers and save them here to organize citations and evidence notes.</p>}
+              >
                 <div class="lit-actions">
                   <button disabled={saving()} onClick={() => void exportFile("md")}>
-                    匯出 Markdown 筆記
+                    Export Markdown notes
                   </button>
                   <button disabled={saving()} onClick={() => void exportFile("json")}>
-                    匯出 CSL-JSON 引用
+                    Export CSL-JSON citations
                   </button>
                 </div>
               </Show>
               <Show when={exported()}>
                 {(path) => (
                   <p role="status">
-                    已儲存至專案：{path()}{" "}
+                    Saved to project: {path()}{" "}
                     <Show when={props.onFile}>
-                      {(open) => <button onClick={() => open()(path())}>開啟匯出檔案</button>}
+                      {(open) => <button onClick={() => open()(path())}>Open exported file</button>}
                     </Show>
                   </p>
                 )}
@@ -340,10 +346,10 @@ function Panel(props: Props) {
                     <article>
                       <Reference paper={entry.paper} />
                       <p class="lit-provenance">
-                        搜尋「{entry.discovery.query}」 · {entry.discovery.searchedAt}
+                        Search: “{entry.discovery.query}” · {entry.discovery.searchedAt}
                       </p>
                       <label>
-                        研究者筆記
+                        Research notes
                         <textarea
                           value={notes()[id] ?? entry.note}
                           onInput={(e) => {
@@ -363,13 +369,13 @@ function Panel(props: Props) {
                             )
                           }
                         >
-                          儲存筆記
+                          Save notes
                         </button>
                         <Show
                           when={removing() === id}
                           fallback={
                             <button disabled={saving()} onClick={() => setRemoving(id)}>
-                              移除文獻
+                              Remove paper
                             </button>
                           }
                         >
@@ -377,10 +383,10 @@ function Panel(props: Props) {
                             disabled={saving()}
                             onClick={() => void edit(data().entries.filter((e) => paperID(e.paper) !== id))}
                           >
-                            確認移除文獻與筆記
+                            Confirm removal of paper and notes
                           </button>
                           <button disabled={saving()} onClick={() => setRemoving(undefined)}>
-                            取消
+                            Cancel
                           </button>
                         </Show>
                       </div>

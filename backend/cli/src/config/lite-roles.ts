@@ -13,6 +13,7 @@ export namespace LiteRoles {
       providerID: z.string().min(1).max(180).optional(),
       modelID: z.string().min(1).max(256).optional(),
       variant: z.string().min(1).max(80).optional(),
+      autoReview: z.boolean().optional(),
       skills: z.array(z.string().min(1).max(180)).max(12),
     })
     .strict()
@@ -20,6 +21,7 @@ export namespace LiteRoles {
       (r) => !!r.providerID === !!r.modelID && (!r.variant || !!r.modelID),
       "Choose a provider and model together",
     )
+    .refine((r) => !r.autoReview || r.id === "reviewer", "Only the reviewer can review replies automatically")
     .refine((r) => r.id !== "reviewer" || r.access === "read", "The reviewer is read-only")
     .refine((r) => r.id !== "main" || r.access === "write", "Main uses the project's access policy")
   export type Role = z.infer<typeof Role>
@@ -35,14 +37,21 @@ export namespace LiteRoles {
     )
 
   export const defaults: Role[] = [
-    { id: "main", label: "主對話", access: "write", skills: [] },
-    { id: "worker", label: "研究助理", access: "read", skills: [] },
+    { id: "main", label: "Main conversation", access: "write", skills: [] },
+    { id: "worker", label: "Research assistant", access: "read", skills: [] },
     { id: "reviewer", label: "Reviewer", access: "read", skills: [] },
   ]
   const key = () => ["lite_roles", Instance.project.id]
   export async function configured() {
     return Storage.read<z.infer<typeof Settings>>(key())
-      .then((v) => Settings.parse(v))
+      .then((v) => {
+        const settings = Settings.parse(v)
+        for (const role of settings.roles) {
+          if (role.id === "main" && role.label === "主對話") role.label = "Main conversation"
+          if (role.id === "worker" && role.label === "研究助理") role.label = "Research assistant"
+        }
+        return settings
+      })
       .catch((e) => {
         if (Storage.NotFoundError.isInstance(e)) return undefined
         throw e

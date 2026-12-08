@@ -42,7 +42,7 @@ export default function RulesPanel(props: { request: ProjectRequest; directory: 
         }),
       )
       setPath("")
-      setStatus(`已加入技能目錄，找到 ${root.skills} 個技能。`)
+      setStatus(`Skills found in the new directory: ${root.skills}.`)
       await refetch()
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error))
@@ -51,21 +51,21 @@ export default function RulesPanel(props: { request: ProjectRequest; directory: 
     }
   }
   return (
-    <section class="lite-rules" aria-label="技能與規則">
-      <h3>規則讀取順序</h3>
+    <section class="lite-rules" aria-label="Skills and rules">
+      <h3>Rule loading order</h3>
       <Show when={catalog.error}>
         <p role="alert">
-          無法讀取設定。<button onClick={() => refetch()}>再試一次</button>
+          Could not load settings. <button onClick={() => refetch()}>Retry</button>
         </p>
       </Show>
       <Show when={!catalog.error && catalog.loading}>
-        <p>讀取中…</p>
+        <p>Loading…</p>
       </Show>
       <Show when={!catalog.error && catalog()}>
         {(data) => (
           <>
             <ol>
-              <For each={data().sources} fallback={<li>在專案根目錄建立 AGENTS.md 即可加入規則。</li>}>
+              <For each={data().sources} fallback={<li>Create AGENTS.md in the project root to add rules.</li>}>
                 {(source) => (
                   <li>
                     <code>{source.label}</code>
@@ -73,12 +73,12 @@ export default function RulesPanel(props: { request: ProjectRequest; directory: 
                 )}
               </For>
             </ol>
-            <h3>技能目錄</h3>
+            <h3>Skill directories</h3>
             <ul>
-              <For each={data().roots.filter((root) => root.skills > 0)} fallback={<li>尚未載入技能。</li>}>
+              <For each={data().roots.filter((root) => root.skills > 0)} fallback={<li>No skills loaded.</li>}>
                 {(root) => (
                   <li>
-                    <code>{root.path}</code> · {root.skills} 個
+                    <code>{root.path}</code> · Skills: {root.skills}
                   </li>
                 )}
               </For>
@@ -93,7 +93,7 @@ export default function RulesPanel(props: { request: ProjectRequest; directory: 
         }}
       >
         <label>
-          加入本機技能目錄
+          Add local skill directory
           <input
             value={path()}
             onInput={(ev) => setPath(ev.currentTarget.value)}
@@ -101,14 +101,14 @@ export default function RulesPanel(props: { request: ProjectRequest; directory: 
           />
         </label>
         <label>
-          套用範圍
+          Scope
           <select value={persist()} onChange={(ev) => setPersist(ev.currentTarget.value)}>
-            <option value="project">這個專案</option>
-            <option value="global">我的所有專案</option>
+            <option value="project">This project</option>
+            <option value="global">All my projects</option>
           </select>
         </label>
         <button type="submit" disabled={!path().trim() || busy()}>
-          加入目錄
+          Add directory
         </button>
       </form>
       <p role="status">{status()}</p>

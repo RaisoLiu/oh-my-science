@@ -4157,6 +4157,7 @@ export class Config2 extends HeyApiClient {
         providerID?: string
         modelID?: string
         variant?: string
+        autoReview?: boolean
         skills: Array<string>
       }>
     },

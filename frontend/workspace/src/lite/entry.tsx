@@ -14,7 +14,7 @@ import {
 import { render } from "solid-js/web"
 import { createStore, reconcile } from "solid-js/store"
 import type { Project, Session } from "@synsci/sdk/v2/client"
-import { LiteIcon } from "@synsci/ui/lite-icon"
+import { LiteIcon, type LiteIconName } from "@synsci/ui/lite-icon"
 import { createSessionTabs } from "@/atlas/store/sessionTabs"
 import { Identifier } from "@/utils/id"
 import type { SettingsPanelId } from "@/components/settings/registry"
@@ -30,19 +30,31 @@ import {
 } from "./api"
 const TabStrip = lazy(() => import("@/pages/session-tabs").then((m) => ({ default: m.SessionTabStrip })))
 const Thread = lazy(() => import("./Thread"))
+import { conversationIcon } from "./conversation-icon"
+import { idleRate, type RateDisplay } from "./throughput"
 import "./lite.css"
+import "./speed.css"
 
 const panels = {
-  files: "檔案",
-  roles: "角色設定",
-  rules: "技能與規則",
+  files: "Files",
+  roles: "Roles",
+  rules: "Skills and rules",
   github: "GitHub",
-  tools: "工作台",
-  settings: "設定",
-  projects: "專案管理",
-  research: "研究",
+  tools: "Workbench",
+  settings: "Settings",
+  projects: "Project manager",
+  research: "Research",
 } as const
 type Panel = keyof typeof panels
+const toolPanels = ["research", "tools", "files", "roles", "rules", "github"] as const
+const toolIcons = {
+  research: "FlaskConical",
+  tools: "LayoutGrid",
+  files: "Folder",
+  roles: "Cpu",
+  rules: "BookOpen",
+  github: "GitPullRequest",
+} satisfies Record<(typeof toolPanels)[number], LiteIconName>
 const Files = lazy(() => import("./Files"))
 const RoleSettings = lazy(() => import("./RoleSettings"))
 const Rules = lazy(() => import("./RulesPanel"))
@@ -62,13 +74,14 @@ function App() {
     moreRecent: false,
     drafts: {} as Record<string, string>,
     error: "",
-    status: "就緒",
+    status: "Ready",
+    rate: idleRate as RateDisplay,
     sending: false,
     loading: true,
     resolving: true,
     run: "",
     runMessageID: "",
-    phase: "LLM 正在思考",
+    phase: "Thinking",
     settingsPanel: undefined as SettingsPanelId | undefined,
     settingsAnchor: undefined as string | undefined,
     ack: "",
@@ -83,6 +96,7 @@ function App() {
     panel: undefined as Panel | undefined,
     preview: undefined as string | undefined,
     mobileNav: false,
+    navHovered: false,
     profile: undefined as MainProfile | undefined,
   })
   const tabs = createSessionTabs()
@@ -112,7 +126,8 @@ function App() {
           sessionID: "",
           run: "",
           ack: "",
-          status: "就緒",
+          status: "Ready",
+          rate: idleRate,
           profile: undefined,
           resolving: false,
         })
@@ -215,9 +230,11 @@ function App() {
       sessionID: id,
       run: "",
       runMessageID: "",
-      phase: "LLM 正在思考",
-      status: "就緒",
+      phase: "Thinking",
+      status: "Ready",
+      rate: idleRate,
       error: "",
+      navHovered: false,
       mobileNav: false,
       ack: "",
       preview: undefined,
@@ -249,10 +266,12 @@ function App() {
       profile: undefined,
       run: "",
       runMessageID: "",
-      phase: "LLM 正在思考",
+      phase: "Thinking",
       ack: "",
-      status: "就緒",
+      status: "Ready",
+      rate: idleRate,
       error: "",
+      navHovered: false,
       mobileNav: false,
     })
     if (wasLoading && before) {
@@ -303,7 +322,8 @@ function App() {
           resolving: false,
           run: "",
           ack: "",
-          status: "就緒",
+          status: "Ready",
+          rate: idleRate,
           profile: undefined,
         })
     } catch (err) {
@@ -355,9 +375,9 @@ function App() {
     set({
       sending: true,
       runMessageID: attempt.messageID,
-      phase: "LLM 正在思考",
+      phase: "Thinking",
       error: "",
-      status: "正在送出",
+      status: "Sending",
       ack: text,
     })
     try {
@@ -395,7 +415,7 @@ function App() {
       if ((state.drafts[key] ?? "").trim() === text) set("drafts", key, "")
       if ((state.drafts[pid + ":" + id] ?? "").trim() === text) set("drafts", pid + ":" + id, "")
       if (pid === state.projectID && id === state.sessionID) {
-        set({ run: receipt.runID, runMessageID: attempt.messageID, status: "已接單", ack: "" })
+        set({ run: receipt.runID, runMessageID: attempt.messageID, status: "Queued", ack: "" })
         void a
           .client()
           .then((client) => client.runtime.snapshot({ sessionID: id }, { throwOnError: true }))
@@ -410,7 +430,7 @@ function App() {
             ) {
               set({
                 run: "",
-                status: run.state === "completed" ? "已完成" : run.state === "cancelled" ? "已停止" : "執行中斷",
+                status: run.state === "completed" ? "Completed" : run.state === "cancelled" ? "Stopped" : "Interrupted",
               })
             }
           })
@@ -418,7 +438,7 @@ function App() {
       }
     } catch (err) {
       if (route === navigation && pid === state.projectID) {
-        set({ error: failure(err), status: "送出狀態待確認", ack: "" })
+        set({ error: failure(err), status: "Delivery unconfirmed", ack: "" })
         if (state.sessionID === id) set("drafts", currentKey(), text)
       }
     } finally {
@@ -432,14 +452,14 @@ function App() {
     if (!a || !id || !runID) return
     try {
       await (await a.client()).runtime.cancel({ sessionID: id, runID }, { throwOnError: true })
-      if (id === state.sessionID) set("status", "正在停止")
+      if (id === state.sessionID) set("status", "Stopping")
     } catch (err) {
       set("error", failure(err))
     }
   }
   function openPanel(panel: Panel) {
     fileTicket++
-    set({ panel, mobileNav: false, resolvingFile: false })
+    set({ panel, navHovered: false, mobileNav: false, resolvingFile: false })
     if (panel === "files") set({ preview: undefined, fileScope: "project", fileOwner: undefined })
   }
   async function openFile(path: string, owner: string) {
@@ -451,7 +471,7 @@ function App() {
       const response = await current.request("/file/resolve", undefined, { path, sessionID: owner })
       const file = await json<{ path: string | null; scope: "session" | "project" | null }>(response)
       if (ticket !== fileTicket || current !== api() || state.panel !== "files") return
-      if (!file.path || !file.scope) throw new Error("找不到檔案，或此對話沒有讀取權限。")
+      if (!file.path || !file.scope) throw new Error("This file is missing or this conversation cannot read it.")
       set({ preview: file.path, fileScope: file.scope, fileOwner: owner })
     } catch (err) {
       if (ticket === fileTicket && current === api()) set("error", failure(err))
@@ -488,7 +508,7 @@ function App() {
     })
   })
   createEffect(() => {
-    document.title = `${session()?.title || "研究工作區"} · OpenScience Lite`
+    document.title = `${session()?.title || "Research workspace"} · OpenScience Lite`
   })
   return (
     <div
@@ -499,25 +519,32 @@ function App() {
         "advanced-open": !!advanced() || state.panel === "research",
       }}
     >
-      <aside class="lite-nav" aria-label="工作區導覽">
+      <aside
+        class="lite-nav"
+        classList={{ "nav-hovered": state.navHovered }}
+        aria-label="Workspace navigation"
+        onPointerEnter={(event) => set("navHovered", event.pointerType !== "touch")}
+        onPointerLeave={() => set("navHovered", false)}
+      >
         <div class="lite-brand">
           <span class="lite-brand-mark" aria-hidden="true" />
           <span>OpenScience</span>
           <small>Lite</small>
-          <button class="lite-mobile-close" onClick={() => set("mobileNav", false)} aria-label="關閉導覽">
+          <button class="lite-mobile-close" onClick={() => set("mobileNav", false)} aria-label="Close navigation">
             <LiteIcon name="X" />
           </button>
         </div>
         <div class="lite-project-wrap">
           <LiteIcon name="Folder" />
           <select
-            aria-label="選擇專案"
+            title={project()?.name || "Choose project"}
+            aria-label="Choose project"
             value={state.projectID}
             disabled={state.sending}
             onChange={(e) => void chooseProject(e.currentTarget.value)}
           >
             <Show when={!state.projects.length}>
-              <option value="">選擇專案</option>
+              <option value="">Choose project</option>
             </Show>
             <For each={state.projects}>
               {(p) => <option value={p.id}>{p.name || p.worktree.split("/").pop()}</option>}
@@ -527,28 +554,30 @@ function App() {
         </div>
         <button
           class="lite-new"
+          title="New conversation"
           onClick={() => {
             set("panel", undefined)
             chooseSession("")
           }}
           disabled={state.resolving || state.sending || !project()}
         >
-          <LiteIcon name="Plus" /> 新對話
+          <LiteIcon name="Plus" /> <span>New conversation</span>
         </button>
-        <h2 class="lite-nav-label">最近對話</h2>
+        <h2 class="lite-nav-label">Recent conversations</h2>
         <div class="lite-recents">
-          <For each={state.sessions} fallback={<p class="lite-nav-empty">尚無對話</p>}>
+          <For each={state.sessions} fallback={<p class="lite-nav-empty">No conversations yet</p>}>
             {(s) => (
               <button
                 disabled={state.sending}
                 class="lite-nav-row"
+                title={s.title}
                 aria-current={s.id === state.sessionID ? "page" : undefined}
                 onClick={() => {
                   set("panel", undefined)
                   chooseSession(s.id)
                 }}
               >
-                <LiteIcon name="MessageSquare" />
+                <LiteIcon name={conversationIcon(s.title)} />
                 <span>{s.title}</span>
               </button>
             )}
@@ -556,75 +585,77 @@ function App() {
           <Show when={state.moreRecent}>
             <button
               class="lite-nav-row"
+              title="Load more conversations"
               onClick={() => {
                 set("recentLimit", (limit) => limit + 16)
                 void recent().catch((err) => set("error", failure(err)))
               }}
             >
-              載入更多對話
+              <LiteIcon name="Ellipsis" />
+              <span>Load more conversations</span>
             </button>
           </Show>
         </div>
         <div class="lite-nav-tools">
-          <h2 class="lite-nav-label">專案工具</h2>
-          <button class="lite-nav-row" aria-pressed={state.panel === "research"} onClick={() => openPanel("research")}>
-            <LiteIcon name="BookOpen" />
-            研究
-          </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "tools"} onClick={() => openPanel("tools")}>
-            <LiteIcon name="LayoutGrid" />
-            工作台
-          </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "files"} onClick={() => openPanel("files")}>
-            <LiteIcon name="Folder" />
-            檔案
-          </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "roles"} onClick={() => openPanel("roles")}>
-            <LiteIcon name="Cpu" />
-            角色設定
-          </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "rules"} onClick={() => openPanel("rules")}>
-            <LiteIcon name="BookOpen" />
-            技能與規則
-          </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "github"} onClick={() => openPanel("github")}>
-            <LiteIcon name="Link" />
-            GitHub
-          </button>
+          <h2 class="lite-nav-label">Project tools</h2>
+          <For each={toolPanels}>
+            {(panel) => (
+              <button
+                class="lite-nav-row"
+                title={panels[panel]}
+                aria-pressed={state.panel === panel}
+                onClick={() => openPanel(panel)}
+              >
+                <LiteIcon name={toolIcons[panel]} />
+                <span>{panels[panel]}</span>
+              </button>
+            )}
+          </For>
         </div>
         <footer>
           <button
             class="lite-nav-row"
+            title="Create project"
             onClick={() => {
-              set({ projectForm: true, submitAfterCreate: false })
+              set({ projectForm: true, submitAfterCreate: false, navHovered: false })
               set("mobileNav", false)
             }}
           >
-            <LiteIcon name="Plus" />
-            建立專案
+            <LiteIcon name="FolderPlus" />
+            <span>Create project</span>
           </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "projects"} onClick={() => openPanel("projects")}>
-            <LiteIcon name="Folder" />
-            專案管理
+          <button
+            class="lite-nav-row"
+            title="Project manager"
+            aria-pressed={state.panel === "projects"}
+            onClick={() => openPanel("projects")}
+          >
+            <LiteIcon name="Folders" />
+            <span>Project manager</span>
           </button>
-          <button class="lite-nav-row" aria-pressed={state.panel === "settings"} onClick={() => openSettings()}>
+          <button
+            class="lite-nav-row"
+            title="Settings"
+            aria-pressed={state.panel === "settings"}
+            onClick={() => openSettings()}
+          >
             <LiteIcon name="Settings" />
-            設定
+            <span>Settings</span>
           </button>
         </footer>
       </aside>
       <main class="lite-main">
         <div class="lite-top">
-          <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="開啟導覽">
+          <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="Open navigation">
             ☰
           </button>
           <span class="lite-breadcrumb">
             <LiteIcon name="Folder" />
-            {project()?.name || "工作區"} <i>/</i> 主對話
+            {project()?.name || "Workspace"} <i>/</i> Main conversation
           </span>
           <span class="lite-state" data-testid="lite-status" role="status">
             <b classList={{ busy: state.sending || !!state.run }} />
-            {state.sending ? "正在送出" : state.status}
+            {state.sending ? "Sending" : state.status}
           </span>
         </div>
         <Show when={openTabs().length > 1 || (openTabs().length && !state.sessionID)}>
@@ -656,12 +687,12 @@ function App() {
         </Show>
         <div class="lite-heading">
           <div>
-            <span class="lite-context">研究工作區</span>
-            <h1>{session()?.title || "新對話"}</h1>
+            <span class="lite-context">Research workspace</span>
+            <h1>{session()?.title || "New conversation"}</h1>
           </div>
-          <button class="lite-roles-shortcut" title="配置角色與模型" onClick={() => openPanel("roles")}>
+          <button class="lite-roles-shortcut" title="Configure roles and models" onClick={() => openPanel("roles")}>
             <LiteIcon name="Settings" />
-            模型
+            Model
           </button>
         </div>
         <div
@@ -673,7 +704,7 @@ function App() {
         >
           <Show when={state.error}>
             <p role="alert" class="lite-warning">
-              {state.error} <button onClick={() => void load()}>重新連線</button>
+              {state.error} <button onClick={() => void load()}>Reconnect</button>
             </p>
           </Show>
           <Show
@@ -681,16 +712,16 @@ function App() {
             fallback={
               <div class="lite-empty">
                 <div class="lite-empty-mark" aria-hidden="true" />
-                <h2>今天要研究什麼？</h2>
-                <p>在主對話提問，或開啟專案檔案繼續工作。</p>
+                <h2>What would you like to research?</h2>
+                <p>Ask a question or open a project file to continue.</p>
                 <div>
                   <button onClick={() => openPanel("files")}>
                     <LiteIcon name="Folder" />
-                    瀏覽檔案 <LiteIcon name="ArrowRight" />
+                    Browse files <LiteIcon name="ArrowRight" />
                   </button>
                   <button onClick={() => openPanel("roles")}>
                     <LiteIcon name="Cpu" />
-                    配置研究團隊 <LiteIcon name="ArrowRight" />
+                    Set up research team <LiteIcon name="ArrowRight" />
                   </button>
                 </div>
               </div>
@@ -704,6 +735,10 @@ function App() {
                   directory={project()!.worktree}
                   sessionID={id}
                   runMessageID={state.runMessageID}
+                  active={!!state.run || state.sending}
+                  onRate={(rate) => {
+                    if (id === state.sessionID) set("rate", rate)
+                  }}
                   onPhase={(phase) => {
                     if (id === state.sessionID) set("phase", phase)
                   }}
@@ -723,18 +758,18 @@ function App() {
             </Show>
           </Show>
           <Show when={state.run || (state.sending && state.ack)}>
-            <div class="lite-activity" role="status" data-phase={state.sending ? "正在送出" : state.phase}>
+            <div class="lite-activity" role="status" data-phase={state.sending ? "Sending" : state.phase}>
               <span class="lite-activity-icon" aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </span>
-              {state.sending ? "正在送出" : state.status === "正在停止" ? "正在停止" : state.phase}
+              {state.sending ? "Sending" : state.status === "Stopping" ? "Stopping" : state.phase}
             </div>
           </Show>
           <Show when={state.ack}>
             <p class="lite-ack" role="status">
-              正在送出 · {state.ack}
+              Sending · {state.ack}
             </p>
           </Show>
         </div>
@@ -747,8 +782,8 @@ function App() {
             }}
           >
             <textarea
-              aria-label="訊息"
-              placeholder="輸入訊息，或說明你要完成的任務…"
+              aria-label="Message"
+              placeholder="Ask a question or describe a task…"
               ref={textarea}
               rows={2}
               value={draft()}
@@ -763,17 +798,27 @@ function App() {
             <div class="lite-compose-actions">
               <button type="button" class="lite-model" onClick={() => openPanel("roles")}>
                 <LiteIcon name="Cpu" />
-                {state.profile?.modelID || "主對話模型"}
-                <Show when={state.profile?.variant}> · {state.profile!.variant}</Show>
+                <span>
+                  {state.profile?.modelID || "Main model"}
+                  <Show when={state.profile?.variant}> · {state.profile!.variant}</Show>
+                </span>
                 <LiteIcon name="ChevronDown" />
               </button>
-              <span>Shift + Enter 換行</span>
+              <span
+                class="lite-speed-meter"
+                data-testid="lite-speed-meter"
+                data-kind={state.rate.kind}
+                title={state.rate.title}
+              >
+                {state.rate.text}
+              </span>
+              <span class="lite-shortcut-hint">Shift + Enter for a new line</span>
               <Show
                 when={state.run && !state.sending}
                 fallback={
                   <button
                     class="lite-send"
-                    aria-label="送出"
+                    aria-label="Send"
                     type="submit"
                     disabled={!draft().trim() || state.sending || state.resolving}
                   >
@@ -781,7 +826,7 @@ function App() {
                   </button>
                 }
               >
-                <button type="button" class="lite-send" aria-label="停止" onClick={() => void stop()}>
+                <button type="button" class="lite-send" aria-label="Stop" onClick={() => void stop()}>
                   ■
                 </button>
               </Show>
@@ -802,7 +847,7 @@ function App() {
             <header>
               <h2>{panels[panel()]}</h2>
               <button
-                aria-label="關閉面板"
+                aria-label="Close panel"
                 onClick={() => {
                   if (advanced()) {
                     void refreshProjects().catch((err) => set("error", failure(err)))
@@ -818,16 +863,16 @@ function App() {
               when={advanced()}
               fallback={
                 <div class={panel() === "research" ? "lite-workspace-body" : "lite-drawer-body"}>
-                  <Show when={api()} fallback={<p>請先建立或選擇專案。</p>}>
+                  <Show when={api()} fallback={<p>Create or choose a project first.</p>}>
                     {(a) => (
                       <ErrorBoundary
                         fallback={(err, reset) => (
                           <p role="alert" class="lite-warning">
-                            {failure(err)} <button onClick={reset}>重試</button>
+                            {failure(err)} <button onClick={reset}>Retry</button>
                           </p>
                         )}
                       >
-                        <Suspense fallback={<p>載入中…</p>}>
+                        <Suspense fallback={<p>Loading…</p>}>
                           <Switch>
                             <Match when={panel() === "research"}>
                               <Research
@@ -846,7 +891,7 @@ function App() {
                               />
                             </Match>
                             <Match when={panel() === "files"}>
-                              <Show when={!state.resolvingFile} fallback={<p>正在開啟檔案…</p>}>
+                              <Show when={!state.resolvingFile} fallback={<p>Opening file…</p>}>
                                 <Files
                                   api={a()}
                                   directory={project()!.worktree}
@@ -894,12 +939,12 @@ function App() {
                   <ErrorBoundary
                     fallback={(err, reset) => (
                       <p class="lite-warning" role="alert">
-                        {failure(err)} <button onClick={reset}>重試</button>
+                        {failure(err)} <button onClick={reset}>Retry</button>
                       </p>
                     )}
                   >
-                    <Show when={panel() !== "tools" || project()} fallback={<p>請先建立或選擇專案。</p>}>
-                      <Suspense fallback={<p class="lite-muted">載入中…</p>}>
+                    <Show when={panel() !== "tools" || project()} fallback={<p>Create or choose a project first.</p>}>
+                      <Suspense fallback={<p class="lite-muted">Loading…</p>}>
                         <Workspace
                           panel={panel()}
                           project={project()}
@@ -931,17 +976,17 @@ function App() {
         <div class="lite-backdrop">
           <form
             class="lite-project-form"
-            aria-label="建立專案"
+            aria-label="Create project"
             onSubmit={(e) => {
               e.preventDefault()
               void createProject()
             }}
           >
             <header>
-              <h2>建立專案</h2>
+              <h2>Create project</h2>
               <button
                 type="button"
-                aria-label="關閉"
+                aria-label="Close"
                 onClick={() => {
                   set({ projectForm: false, submitAfterCreate: false })
                   textarea.focus()
@@ -951,7 +996,7 @@ function App() {
               </button>
             </header>
             <label>
-              專案名稱
+              Project name
               <input
                 required
                 autofocus
@@ -960,7 +1005,7 @@ function App() {
               />
             </label>
             <label>
-              來源資料夾（選填）
+              Source folder (optional)
               <input
                 placeholder="/path/to/project"
                 value={state.source}
@@ -970,8 +1015,8 @@ function App() {
             <Show when={state.error}>
               <p role="alert">{state.error}</p>
             </Show>
-            <button class="lite-new" type="submit" disabled={state.creating}>
-              {state.creating ? "建立中…" : state.submitAfterCreate ? "建立並送出" : "建立"}
+            <button class="lite-new" title="New conversation" type="submit" disabled={state.creating}>
+              {state.creating ? "Creating…" : state.submitAfterCreate ? "Create and send" : "Create"}
             </button>
           </form>
         </div>
@@ -979,5 +1024,5 @@ function App() {
     </div>
   )
 }
-document.documentElement.lang = "zh-Hant"
+document.documentElement.lang = "en"
 render(() => <App />, document.getElementById("root")!)

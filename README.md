@@ -14,13 +14,13 @@ bun install --frozen-lockfile
 ./start-lite
 ```
 
-開啟 [本機工作區](http://127.0.0.1:4096/)，從「角色設定 → 新增模型連線」登入 Codex，或填入本機模型的 API 位址。Ollama 預設位址是 `http://localhost:11434/v1`。從「技能與規則」可登錄技能目錄；「檔案」可預覽 PNG、PDF 和含圖片的 Markdown；「GitHub」可檢視變更、提交、推送及建立草稿 PR。
+開啟 [本機工作區](http://127.0.0.1:4096/)，從「Roles → Add model connection」登入 Codex，或填入本機模型的 API 位址。Ollama 預設位址是 `http://localhost:11434/v1`。從「Skills and rules」可登錄技能目錄；「Files」可預覽 PNG、PDF 和含圖片的 Markdown；「GitHub」可檢視變更、提交、推送及建立草稿 PR。
 
-在 Lite 左欄使用「工作台」操作終端機、運算、檔案與對話工具。「設定」可管理模型與憑證。輸入框下的「專案權限」可啟用 YOLO。送出後會顯示模型狀態，完成後可在回覆標頭查看 token/s。
+Lite 採用英文介面。桌面左欄平常只顯示圖示，滑鼠移入或用鍵盤移入焦點即展開。從 **Workbench** 操作終端機與運算，從 **Settings** 管理憑證。在輸入框下的 **Project access** 選擇 **YOLO** 即套用。輸入框旁會顯示 token/s，串流估算標為 **est.**。若要在每次主對話回覆後自動審核，開啟 **Roles → Reviewer → Automatically review completed replies**，再按 **Save settings**。
 
 [Claude Science 遷移與研究流程](docs/lite/research-workflows.md) · [測試結果與截圖](docs/lite/verification/README.md) · [設計文件](docs/lite/design.md) · [工作區操作說明](frontend/docs/src/content/openscience/workspace.mdx)
 
-![輕量工作區首次開啟](docs/lite/verification/first-open.png)
+![英文 Lite 工作區與展開的對話側欄](docs/lite/verification/lite-rail-expanded.png)
 
 ## 上游 OpenScience
 

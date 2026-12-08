@@ -30,19 +30,19 @@ function PermissionCard(props: { request: PermissionRequest; owner: string; busy
   }
   return (
     <fieldset class="lite-decision" disabled={props.busy} data-testid="lite-permission">
-      <legend>{props.owner} · 權限請求</legend>
+      <legend>{props.owner} · Permission request</legend>
       <strong>{request.permission}</strong>
       <Show when={command()}>{(value) => <pre>{value()}</pre>}</Show>
       <For each={request.patterns}>{(pattern) => <code>{pattern}</code>}</For>
       <Show when={Object.keys(request.metadata).length}>
         <details>
-          <summary>請求詳細資料</summary>
+          <summary>Request details</summary>
           <pre>{JSON.stringify(request.metadata, null, 2)}</pre>
         </details>
       </Show>
       <div class="lite-decision-actions">
         <label>
-          允許範圍{" "}
+          Allow for{" "}
           <select
             value={scope()}
             onChange={(e) => {
@@ -50,27 +50,27 @@ function PermissionCard(props: { request: PermissionRequest; owner: string; busy
               if (value === "once" || value === "session" || value === "project" || value === "always") setScope(value)
             }}
           >
-            <option value="once">僅這次</option>
+            <option value="once">This request</option>
             <Show when={request.always.length > 0 || request.permission === "external_directory"}>
-              <option value="session">這個對話</option>
-              <option value="project">這個專案</option>
+              <option value="session">This conversation</option>
+              <option value="project">This project</option>
               <Show when={request.permission !== "external_directory"}>
-                <option value="always">所有專案</option>
+                <option value="always">All projects</option>
               </Show>
             </Show>
           </select>
         </label>
-        <button onClick={() => reply(false)}>允許執行</button>
-        <button onClick={() => reply(true)}>拒絕</button>
+        <button onClick={() => reply(false)}>Allow</button>
+        <button onClick={() => reply(true)}>Deny</button>
       </div>
       <Show when={scope() !== "once" && request.always.length}>
         <p>
-          套用到 <code>{request.always.join("、")}</code>
+          Applies to <code>{request.always.join(", ")}</code>
         </p>
       </Show>
       <details>
-        <summary>拒絕原因（選填）</summary>
-        <input aria-label="拒絕原因" value={reason()} onInput={(e) => setReason(e.currentTarget.value)} />
+        <summary>Reason for denying (optional)</summary>
+        <input aria-label="Reason for denying" value={reason()} onInput={(e) => setReason(e.currentTarget.value)} />
       </details>
     </fieldset>
   )
@@ -91,7 +91,7 @@ function QuestionCard(props: { request: QuestionRequest; owner: string; busy: bo
   )
   return (
     <fieldset class="lite-decision" disabled={props.busy} data-testid="lite-question">
-      <legend>{props.owner} · 待回答問題</legend>
+      <legend>{props.owner} · Question</legend>
       <Index each={request.questions}>
         {(question, i) => (
           <fieldset class="lite-question-options">
@@ -132,11 +132,11 @@ function QuestionCard(props: { request: QuestionRequest; owner: string; busy: bo
                     setDraft(i, { custom: e.currentTarget.checked, ...(!question().multiple ? { choices: [] } : {}) })
                   }
                 />
-                自行輸入
+                Write your own answer
               </label>
               <Show when={drafts[i].custom}>
                 <input
-                  aria-label={question().header + " 自訂答案"}
+                  aria-label={question().header + " custom answer"}
                   value={drafts[i].text}
                   onInput={(e) => setDraft(i, "text", e.currentTarget.value)}
                 />
@@ -152,14 +152,14 @@ function QuestionCard(props: { request: QuestionRequest; owner: string; busy: bo
             props.respond({ kind: "question", sessionID: request.sessionID, requestID: request.id, answers: answers() })
           }
         >
-          送出回答
+          Submit answer
         </button>
         <button
           onClick={() =>
             props.respond({ kind: "question_reject", sessionID: request.sessionID, requestID: request.id })
           }
         >
-          略過問題
+          Skip question
         </button>
       </div>
     </fieldset>
@@ -183,7 +183,8 @@ export default function PendingDecisions(props: {
     try {
       const result = await props.decide(input)
       confirmed = true
-      if (result.status === "indeterminate") setError("伺服器無法確認這次決定的結果，請重新讀取待處理項目。")
+      if (result.status === "indeterminate")
+        setError("The server could not confirm your decision. Reload pending requests to check its status.")
     } catch (err) {
       setError(failure(err))
     }
@@ -196,7 +197,7 @@ export default function PendingDecisions(props: {
   }
   return (
     <Show when={props.permissions.length || props.questions.length || error()}>
-      <section class="lite-decisions" aria-label="待處理項目">
+      <section class="lite-decisions" aria-label="Pending requests">
         <For each={props.permissions}>
           {(request) => (
             <PermissionCard
@@ -228,7 +229,7 @@ export default function PendingDecisions(props: {
                   .catch((err) => setError(failure(err)))
               }
             >
-              重新讀取待處理項目
+              Reload pending requests
             </button>
           </p>
         </Show>

@@ -3510,6 +3510,13 @@ export type RuntimeRun = {
   updatedAt: number
   completedAt?: number
   resultMessageID?: string
+  review?: {
+    sessionID: string
+    modelID: string
+    variant?: string
+    completed: boolean
+  }
+  reviewError?: string
   error?: {
     code: string
     message: string
@@ -12823,6 +12830,7 @@ export type ConfigLiteRolesResponses = {
       providerID?: string
       modelID?: string
       variant?: string
+      autoReview?: boolean
       skills: Array<string>
     }>
   }
@@ -12839,6 +12847,7 @@ export type ConfigSetLiteRolesData = {
       providerID?: string
       modelID?: string
       variant?: string
+      autoReview?: boolean
       skills: Array<string>
     }>
   }
@@ -12870,6 +12879,7 @@ export type ConfigSetLiteRolesResponses = {
       providerID?: string
       modelID?: string
       variant?: string
+      autoReview?: boolean
       skills: Array<string>
     }>
   }

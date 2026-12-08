@@ -4,7 +4,7 @@ import type { ProjectAccessGetResponse } from "@synsci/sdk/v2/client"
 import { failure, json, type ProjectApi } from "./api"
 
 type Mode = ProjectAccessGetResponse["mode"]
-const labels: Record<Mode, string> = { ask: "逐次詢問", approve: "高風險時詢問", full: "YOLO" }
+const labels: Record<Mode, string> = { ask: "Ask every time", approve: "Ask for high-risk actions", full: "YOLO" }
 
 export default function AccessMode(props: { api: ProjectApi; projectID: string }) {
   return (
@@ -16,7 +16,7 @@ export default function AccessMode(props: { api: ProjectApi; projectID: string }
 
 function ProjectMode(props: { api: ProjectApi; id: string }) {
   const [status, setStatus] = createSignal<ProjectAccessGetResponse>()
-  const [ui, set] = createStore({ confirm: false, busy: false, error: "" })
+  const [ui, set] = createStore({ busy: false, error: "" })
   const path = "/project/" + encodeURIComponent(props.id) + "/access"
   const abort = new AbortController()
   let generation = 0
@@ -54,10 +54,7 @@ function ProjectMode(props: { api: ProjectApi; id: string }) {
     } catch (err) {
       if (!abort.signal.aborted) set("error", failure(err))
     } finally {
-      if (!abort.signal.aborted) {
-        set("busy", false)
-        set("confirm", false)
-      }
+      if (!abort.signal.aborted) set("busy", false)
     }
   }
 
@@ -72,48 +69,38 @@ function ProjectMode(props: { api: ProjectApi; id: string }) {
   return (
     <div class="lite-access" data-testid="lite-access">
       <label>
-        專案權限
+        Project access
         <select
-          aria-label="專案權限"
-          disabled={!status() || ui.busy || ui.confirm}
+          aria-label="Project access"
+          disabled={!status() || ui.busy}
           value={status()?.requestedMode ?? ""}
           onFocus={() => void refresh()}
           onChange={(e) => {
             const mode = e.currentTarget.value
             e.currentTarget.value = status()?.requestedMode ?? ""
-            if (mode === "full") set("confirm", true)
-            else if (mode === "ask" || mode === "approve") void save(mode)
+            if (mode === "ask" || mode === "approve" || mode === "full") void save(mode)
           }}
         >
           <option value="" disabled>
-            讀取中…
+            Loading…
           </option>
           <option value="ask">{labels.ask}</option>
           <option value="approve">{labels.approve}</option>
           <option value="full">{labels.full}</option>
         </select>
       </label>
-      <Show when={ui.confirm}>
-        <div class="lite-access-confirm" role="group" aria-label="確認 YOLO">
-          <span>此專案會停用工具沙箱，自動執行一般工具。付費運算仍可能要求授權。</span>
-          <button disabled={ui.busy} onClick={() => void save("full")}>
-            啟用 YOLO
-          </button>
-          <button disabled={ui.busy} onClick={() => set("confirm", false)}>
-            取消
-          </button>
-        </div>
-      </Show>
       <Show when={status()}>
         {(current) => (
           <Show when={current().mode !== current().requestedMode}>
-            <span role="status">受專案信任或管理政策限制，目前生效的是「{labels[current().mode]}」。</span>
+            <span role="status">
+              Project trust or an administrator policy sets effective access to {labels[current().mode]}.
+            </span>
           </Show>
         )}
       </Show>
       <Show when={ui.error}>
         <span role="alert" class="lite-warning">
-          {ui.error} <button onClick={() => void refresh()}>重新讀取權限</button>
+          {ui.error} <button onClick={() => void refresh()}>Reload permissions</button>
         </span>
       </Show>
     </div>

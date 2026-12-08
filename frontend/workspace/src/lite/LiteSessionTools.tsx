@@ -47,11 +47,11 @@ function ResearchComposer(props: { onSubmit: () => void }) {
       when={!profile.error}
       fallback={
         <p role="alert">
-          {failure(profile.error)} <button onClick={reload}>重試</button>
+          {failure(profile.error)} <button onClick={reload}>Retry</button>
         </p>
       }
     >
-      <Show when={!profile.loading} fallback={<p role="status">正在讀取主對話模型…</p>}>
+      <Show when={!profile.loading} fallback={<p role="status">Loading the main conversation model…</p>}>
         <Composer lite onSubmit={props.onSubmit} />
       </Show>
     </Show>
@@ -188,11 +188,12 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
       if (
         shouldConfirmUndo(preview) &&
         !(await confirmDialog(dialog, {
-          title: "從這一輪復原？",
+          title: "Revert from this turn?",
           message: (
             <>
               <p>
-                將暫時隱藏 {preview.turns} 輪對話，並回復 {preview.files.length} 個檔案。傳送新訊息前，仍可還原。
+                This will hide {preview.turns} turns and revert {preview.files.length} files. You can undo this before
+                sending another message.
               </p>
               <Show when={preview.files.length}>
                 <ul>
@@ -201,7 +202,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
               </Show>
             </>
           ),
-          confirmLabel: "復原",
+          confirmLabel: "Revert",
         }))
       )
         return
@@ -221,13 +222,13 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
   }
   return (
     <section class="lite-session-tools">
-      <h2>{session()?.title || "對話工具"}</h2>
+      <h2>{session()?.title || "Conversation tools"}</h2>
       <Show when={id()}>
         <SessionContextUsage variant="header" />
       </Show>
       <div class="lite-session-buttons">
         <button type="button" onClick={importSession}>
-          匯入 Codex / Claude Code 對話
+          Import a Codex or Claude Code conversation
         </button>
       </div>
       <Show when={state.error}>
@@ -240,13 +241,13 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
         <p role="alert">
           {failure(sessions.error)}{" "}
           <button type="button" onClick={() => void list()}>
-            重試
+            Retry
           </button>
         </p>
       </Show>
       <Show when={archived().length}>
         <details>
-          <summary>已封存對話 ({archived().length})</summary>
+          <summary>Archived conversations ({archived().length})</summary>
           <ul class="lite-archive-list">
             <For each={archived()}>
               {(item) => (
@@ -264,7 +265,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                       })
                     }
                   >
-                    還原對話
+                    Restore conversation
                   </button>
                 </li>
               )}
@@ -274,7 +275,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
       </Show>
       <Show when={ready.error}>
         <p role="alert">
-          {failure(ready.error)} <button onClick={() => void hydrate()}>重試</button>
+          {failure(ready.error)} <button onClick={() => void hydrate()}>Retry</button>
         </p>
       </Show>
       <Show when={id()} keyed>
@@ -285,14 +286,17 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                 disabled={state.busy}
                 onClick={() =>
                   void action(async () => {
-                    const title = await promptDialog(dialog, { title: "重新命名對話", initial: session()?.title })
+                    const title = await promptDialog(dialog, {
+                      title: "Rename conversation",
+                      initial: session()?.title,
+                    })
                     if (!title?.trim()) return
                     await sync.session.rename(sessionID, title.trim())
                     await refresh()
                   })
                 }
               >
-                重新命名
+                Rename
               </button>
               <button
                 disabled={state.busy}
@@ -303,17 +307,17 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                   })
                 }
               >
-                {session()?.time.pinned ? "取消置頂" : "置頂"}
+                {session()?.time.pinned ? "Unpin" : "Pin"}
               </button>
               <button disabled={state.busy} onClick={() => void fork(sessionID)}>
-                建立分支
+                Fork conversation
               </button>
               <button
                 onClick={() =>
                   dialog.show(() => <SessionReviewDialog id={sessionID} title={session()?.title || "Session review"} />)
                 }
               >
-                共同審閱
+                Peer review
               </button>
               <button
                 onClick={() =>
@@ -322,10 +326,10 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                   ))
                 }
               >
-                發佈任務提交
+                Publish task submission
               </button>
               <button disabled={state.busy} onClick={() => void action(() => exportSession(sessionID))}>
-                匯出 JSON
+                Export JSON
               </button>
               <button
                 disabled={state.busy}
@@ -336,7 +340,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                   })
                 }
               >
-                封存
+                Archive
               </button>
               <button
                 disabled={state.busy}
@@ -344,10 +348,10 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                   void action(async () => {
                     if (
                       !(await confirmDialog(dialog, {
-                        title: "永久刪除這個對話？",
+                        title: "Permanently delete this conversation?",
                         message: session()?.title,
                         danger: true,
-                        confirmLabel: "刪除",
+                        confirmLabel: "Delete",
                       }))
                     )
                       return
@@ -356,11 +360,11 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                   })
                 }
               >
-                刪除對話
+                Delete conversation
               </button>
             </div>
             <details>
-              <summary>對話指令</summary>
+              <summary>Conversation commands</summary>
               <div class="lite-session-buttons">
                 <For each={sessionCommands}>
                   {([command, label]) => (
@@ -371,7 +375,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                           await runSessionCommand(sdk, sync, sessionID, command)
                           await hydrate()
                           props.onRefresh()
-                        }, "已執行 /" + command)
+                        }, "Ran /" + command)
                       }
                     >
                       {label}
@@ -381,16 +385,16 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
               </div>
             </details>
             <details onToggle={(event) => set("changes", event.currentTarget.open)}>
-              <summary>本次對話的檔案變更</summary>
+              <summary>Files changed in this conversation</summary>
               <Show when={diffs.error}>
                 <p role="alert">{failure(diffs.error)}</p>
               </Show>
               <Show
                 when={state.changes && !diffs.loading && !diffs.error}
-                fallback={<p role="status">正在讀取差異…</p>}
+                fallback={<p role="status">Loading changes…</p>}
               >
-                <button onClick={() => void refreshDiff()}>重新整理差異</button>
-                <For each={diffs()} fallback={<p>目前沒有檔案變更。</p>}>
+                <button onClick={() => void refreshDiff()}>Refresh changes</button>
+                <For each={diffs()} fallback={<p>No file changes.</p>}>
                   {(diff) => (
                     <details>
                       <summary>
@@ -406,7 +410,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
               </Show>
             </details>
             <details open={state.activity} onToggle={(event) => set("activity", event.currentTarget.open)}>
-              <summary>逐輪記錄、工具呼叫與復原</summary>
+              <summary>Turn history, tool calls, and revert</summary>
               <Show when={state.activity}>
                 <Show when={session()?.revert}>
                   <div class="lite-session-buttons">
@@ -421,7 +425,7 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                         })
                       }
                     >
-                      還原已復原的對話與檔案
+                      Restore reverted conversation and files
                     </button>
                   </div>
                 </Show>
@@ -430,10 +434,13 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                     disabled={sync.session.history.loading(sessionID)}
                     onClick={() => void action(() => sync.session.history.loadMore(sessionID))}
                   >
-                    載入更早的對話
+                    Load earlier turns
                   </button>
                 </Show>
-                <For each={turns()} fallback={<p>{ready.loading ? "正在載入記錄…" : "尚無對話記錄。"}</p>}>
+                <For
+                  each={turns()}
+                  fallback={<p>{ready.loading ? "Loading history…" : "No conversation history yet."}</p>}
+                >
                   {(turn, index) => (
                     <article
                       class="lite-tool-turn"
@@ -452,10 +459,10 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
                           disabled={state.busy || !!running() || !!session()?.revert}
                           onClick={() => void undo(sessionID, turn.id)}
                         >
-                          從這一輪復原
+                          Revert from this turn
                         </button>
                         <button disabled={state.busy} onClick={() => void fork(sessionID, turns()[index() + 1]?.id)}>
-                          從這一輪建立分支
+                          Fork from this turn
                         </button>
                       </div>
                     </article>
@@ -475,9 +482,9 @@ export default function LiteSessionTools(props: LiteToolsProps & { focusSession:
             set("composer", event.currentTarget.open)
           }}
         >
-          <summary>進階訊息與附件</summary>
+          <summary>Advanced messages and attachments</summary>
           <Show when={state.composer}>
-            <Suspense fallback={<p role="status">正在載入訊息編輯器…</p>}>
+            <Suspense fallback={<p role="status">Loading message editor…</p>}>
               <ResearchComposer onSubmit={props.onRefresh} />
             </Suspense>
           </Show>

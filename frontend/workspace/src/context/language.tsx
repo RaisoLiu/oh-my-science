@@ -104,11 +104,11 @@ function detectLocale(): Locale {
 
 export const { use: useLanguage, provider: LanguageProvider } = createSimpleContext({
   name: "Language",
-  init: () => {
+  init: (props: { defaultLocale?: Locale }) => {
     const [store, setStore, _, ready] = persisted(
-      Persist.global("language", ["language.v1"]),
+      props.defaultLocale ? Persist.global("lite-language") : Persist.global("language", ["language.v1"]),
       createStore({
-        locale: detectLocale() as Locale,
+        locale: props.defaultLocale ?? detectLocale(),
       }),
     )
 

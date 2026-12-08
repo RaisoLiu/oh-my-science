@@ -69,7 +69,7 @@ export function failure(error: unknown): string {
     if ("error" in error) return failure(error.error)
     return JSON.stringify(error)
   }
-  return "無法完成請求，請檢查伺服器連線。"
+  return "The request failed. Check the server connection."
 }
 
 export type MainProfile = {
@@ -82,7 +82,7 @@ export type MainProfile = {
 }
 export async function mainProfile(request: ProjectRequest) {
   const res = await request("/config/lite-roles")
-  if (!res.ok) throw new Error(`無法讀取角色設定 (${res.status})`)
+  if (!res.ok) throw new Error(`Could not load roles (${res.status})`)
   const config: { roles: MainProfile[] } = await res.json()
   return config.roles.find((role) => role.id === "main")
 }

@@ -8,6 +8,9 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite opens in English with a hover- and keyboard-expandable icon rail. Project access switches to YOLO immediately, and the composer displays output speed during and after replies.
+- Projects can enable automatic read-only reviews of completed Lite replies using their configured Reviewer.
+
 - Opening a browser notification from Lite returns to its conversation in Lite.
 
 - Lite can import exported Claude Science sessions and artifacts, maintain a project research plan and cited literature library, and export selected data, code, and results with SHA-256 checksums and provenance. The workbench exposes execution history, notebook and manuscript editing, project search and conversation management.

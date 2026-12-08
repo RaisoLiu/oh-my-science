@@ -1,0 +1,17 @@
+.lite-compose-actions > .lite-speed-meter {
+  flex-shrink: 0;
+  margin-left: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--muted);
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lite-compose-actions > .lite-speed-meter:is([data-kind="measured"], [data-kind="average"], [data-kind="estimate"]) {
+  background: #edf5ee;
+  border-color: #caddcd;
+  color: var(--green);
+}

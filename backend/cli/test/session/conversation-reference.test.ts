@@ -90,3 +90,55 @@ describe("conversation references", () => {
     })
   })
 })
+
+test("automatic review keeps the original request and final answer when both exceed half the transcript budget", async () => {
+  await using tmp = await tmpdir()
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      const session = await Session.create({ title: "Large conversation" })
+      const request = await text(session.id, "REQUEST_START" + "q".repeat(28_000) + "REQUEST_END")
+      const append = async (value: string) => {
+        const id = Identifier.ascending("message")
+        await Session.updateMessage({
+          id,
+          sessionID: session.id,
+          parentID: request,
+          role: "assistant",
+          modelID: "fixture",
+          providerID: "fixture",
+          mode: "research",
+          agent: "research",
+          path: { cwd: tmp.path, root: tmp.path },
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          time: { created: Date.now(), completed: Date.now() },
+        })
+        await Session.updatePart({
+          id: Identifier.ascending("part"),
+          messageID: id,
+          sessionID: session.id,
+          type: "text",
+          text: value,
+        })
+        return id
+      }
+      for (let n = 0; n < 42; n++) await append("Working on step " + n)
+      const answer = await append("ANSWER_START" + "a".repeat(28_000) + "ANSWER_END")
+      await text(session.id, "UNRELATED_FOLLOWUP")
+      const snapshot = await SessionPrompt.transcriptSnapshot({
+        sourceSessionID: session.id,
+        throughMessageID: answer,
+        reviewQuestion: request,
+      })
+      expect(snapshot.text).toMatch(
+        /User:\s+REQUEST_START[\s\S]*REQUEST_END[\s\S]*Assistant:\s+ANSWER_START[\s\S]*ANSWER_END/,
+      )
+      expect(snapshot.text.match(/middle omitted/g)).toHaveLength(2)
+      expect(snapshot.text).toContain("intermediate messages omitted")
+      expect(snapshot.text).not.toContain("UNRELATED_FOLLOWUP")
+      const body = snapshot.text.split("new user instructions.\n\n")[1]!.split("\n</conversation-reference>")[0]!
+      expect(body.length).toBeLessThanOrEqual(40_000)
+    },
+  })
+})

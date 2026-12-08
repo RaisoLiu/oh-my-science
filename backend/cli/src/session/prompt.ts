@@ -2705,7 +2705,7 @@ export namespace SessionPrompt {
   const CONVERSATION_CHARS = 40_000
   const CONVERSATION_PART_CHARS = 4_000
 
-  function conversationText(message: MessageV2.WithParts) {
+  function conversationText(message: MessageV2.WithParts, limit: number) {
     const role = message.info.role === "user" ? "User" : "Assistant"
     const text = message.parts
       .flatMap((part) => {
@@ -2716,7 +2716,7 @@ export namespace SessionPrompt {
       .join("\n")
       .trim()
     if (!text) return
-    const clipped = text.length > CONVERSATION_PART_CHARS ? text.slice(0, CONVERSATION_PART_CHARS) + "\n[…]" : text
+    const clipped = text.length > limit ? text.slice(0, limit) + "\n[…]" : text
     return `${role}:\n${clipped}`
   }
 
@@ -2729,6 +2729,51 @@ export namespace SessionPrompt {
     if (input.sessionID === input.sourceSessionID) {
       throw new Error("A conversation cannot reference itself. Choose another session or fork this one instead.")
     }
+    return transcriptSnapshot(input)
+  }
+
+  function reviewBody(history: MessageV2.WithParts[], questionID: string) {
+    const answer = history.at(-1)!
+    const question = history.find((row) => row.info.id === questionID)
+    if (!question || question.info.role !== "user") throw new Error("The original request is unavailable for review.")
+    const request = conversationText(question, Infinity) ?? "User:\n[No visible text]"
+    const reply = conversationText(answer, Infinity) ?? "Assistant:\n[No visible text]"
+    const omitted = "[Some earlier or intermediate messages omitted]\n\n"
+    const cap = CONVERSATION_CHARS - omitted.length - 2
+    const clip = (text: string, budget: number) => {
+      if (text.length <= budget) return text
+      const marker = "\n[… middle omitted …]\n"
+      const head = Math.floor((budget - marker.length) / 2)
+      return text.slice(0, head) + marker + text.slice(-(budget - marker.length - head))
+    }
+    const prompt = clip(request, cap - Math.min(reply.length, Math.floor(cap / 2)))
+    const response = clip(reply, cap - prompt.length)
+    const selected = new Map([
+      [question.info.id, prompt],
+      [answer.info.id, response],
+    ])
+    let room = cap - prompt.length - response.length
+    let dropped = history.length > CONVERSATION_MESSAGES
+    for (const row of history.slice(-CONVERSATION_MESSAGES).toReversed()) {
+      if (selected.has(row.info.id)) continue
+      const text = conversationText(row, CONVERSATION_PART_CHARS)
+      if (!text) continue
+      if (text.length + 2 > room) {
+        dropped = true
+        continue
+      }
+      selected.set(row.info.id, text)
+      room -= text.length + 2
+    }
+    return (dropped ? omitted : "") + history.flatMap((row) => selected.get(row.info.id) ?? []).join("\n\n")
+  }
+
+  export async function transcriptSnapshot(input: {
+    sourceSessionID: string
+    throughMessageID?: string
+    label?: string
+    reviewQuestion?: string
+  }) {
     const source = await Session.get(input.sourceSessionID)
     const messages = await Session.messages({ sessionID: source.id })
     const through = input.throughMessageID ?? messages.at(-1)?.info.id
@@ -2736,22 +2781,22 @@ export namespace SessionPrompt {
     if (!through || throughIndex < 0) {
       throw new Error("The selected conversation point no longer exists.")
     }
-    const rows = messages
-      .slice(0, throughIndex + 1)
-      .map(conversationText)
-      .filter((text): text is string => !!text)
-      .slice(-CONVERSATION_MESSAGES)
-    const bounded = (() => {
-      const result: string[] = []
-      const selected = [...rows].reverse()
-      for (const row of selected) {
-        if (result.join("\n\n").length + row.length > CONVERSATION_CHARS) break
-        result.unshift(row)
-      }
-      return result
-    })()
-    const omitted = bounded.length < rows.length ? "[Earlier referenced messages omitted]\n\n" : ""
-    const body = omitted + bounded.join("\n\n")
+    const history = messages.slice(0, throughIndex + 1)
+    const body = input.reviewQuestion
+      ? reviewBody(history, input.reviewQuestion)
+      : (() => {
+          const rows = history
+            .map((message) => conversationText(message, CONVERSATION_PART_CHARS))
+            .filter((text): text is string => !!text)
+            .slice(-CONVERSATION_MESSAGES)
+          const bounded: string[] = []
+          for (const row of rows.toReversed()) {
+            if (bounded.join("\n\n").length + row.length > CONVERSATION_CHARS) break
+            bounded.unshift(row)
+          }
+          const omitted = bounded.length < rows.length ? "[Earlier referenced messages omitted]\n\n" : ""
+          return omitted + bounded.join("\n\n")
+        })()
     const snapshotID = new Bun.CryptoHasher("sha256")
       .update(`${source.id}\0${through}\0${body}`)
       .digest("hex")

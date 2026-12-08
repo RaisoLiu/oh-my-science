@@ -86,7 +86,7 @@ export namespace LiteAssignment {
     let evidence: string
     let revision: string | undefined
     if (target.kind === "text") {
-      source = "提交的文字"
+      source = "Submitted text"
       evidence = target.text
     } else {
       const owner = target.childID ?? parentID

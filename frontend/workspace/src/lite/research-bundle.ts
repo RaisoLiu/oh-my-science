@@ -6,8 +6,8 @@ import { json, type ProjectApi } from "./api"
 const exportLimit = 256 * 1024 * 1024
 
 async function readFile(response: Response, remaining: number, name: string) {
-  if (!response.ok || !response.body) throw new Error(name + " 無法讀取（HTTP " + response.status + "）")
-  const limit = () => new Error("所選檔案超過 256 MiB，請分批匯出。")
+  if (!response.ok || !response.body) throw new Error(name + " could not be read (HTTP " + response.status + ")")
+  const limit = () => new Error("The selected files exceed 256 MiB. Export them in smaller batches.")
   if (Number(response.headers.get("content-length")) > remaining) {
     await response.body.cancel()
     throw limit()
@@ -40,12 +40,12 @@ export async function researchBundle(
   sessionID: string | undefined,
   signal: AbortSignal,
 ) {
-  if (!paths.length) throw new Error("請選擇研究檔案。")
+  if (!paths.length) throw new Error("Choose research files to export.")
   // Keep every ZIP member portable and every checksum row unambiguous.
   const sorted = [...new Set(paths)].sort()
   for (const path of sorted) {
     if (/[\\:\x00-\x1f\x7f]/.test(path) || path.split("/").some((p) => !p || p === "." || p === ".."))
-      throw new Error("無法匯出此檔名：" + path)
+      throw new Error("Cannot export this filename: " + path)
   }
   const archive = new ZipWriter(new BlobWriter("application/zip"), { useWebWorkers: false, level: 0 })
   const rows: { path: string; sha256: string; size: number; lineage: unknown }[] = []

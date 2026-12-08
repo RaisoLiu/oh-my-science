@@ -29721,6 +29721,9 @@
                             "minLength": 1,
                             "maxLength": 80
                           },
+                          "autoReview": {
+                            "type": "boolean"
+                          },
                           "skills": {
                             "maxItems": 12,
                             "type": "array",
@@ -29815,6 +29818,9 @@
                             "minLength": 1,
                             "maxLength": 80
                           },
+                          "autoReview": {
+                            "type": "boolean"
+                          },
                           "skills": {
                             "maxItems": 12,
                             "type": "array",
@@ -29897,6 +29903,9 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 80
+                        },
+                        "autoReview": {
+                          "type": "boolean"
                         },
                         "skills": {
                           "maxItems": 12,
@@ -74337,6 +74346,32 @@
           "resultMessageID": {
             "type": "string",
             "pattern": "^msg.*"
+          },
+          "review": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string",
+                "pattern": "^ses.*"
+              },
+              "modelID": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              },
+              "completed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sessionID",
+              "modelID",
+              "completed"
+            ]
+          },
+          "reviewError": {
+            "type": "string"
           },
           "error": {
             "type": "object",

@@ -39,6 +39,11 @@ function textFrom(value: unknown): string {
 
 function replyFor(body: ChatRequest) {
   const text = textFrom(body.messages)
+  if (text.includes("In calibration batch Q7, three of four samples passed.")) {
+    return text.includes("<conversation-reference snapshot=") && text.includes("The pass rate was 80%.")
+      ? "Arithmetic correction: 3 ÷ 4 = 0.75. The pass rate was 75%."
+      : "The pass rate was 80%."
+  }
   if (text.includes("E2E_TIER_COMMAND")) {
     return `E2E_TIER_COMMAND_${body.model ?? "unknown"}_${body.service_tier ?? "standard"}`
   }

@@ -1,5 +1,11 @@
 # OpenScience Lite 實測紀錄
 
+## 英文介面與自動審核
+
+34 個 Lite Chromium 情境通過，涵蓋滑鼠懸停、鍵盤焦點、手機導覽、中文瀏覽器中的英文設定、YOLO 切換、串流估算與完成速率。另以受控測試模型實際送出訊息，確認 Reviewer 自動啟動、使用指定推理強度，並能在重開對話後讀取報告。
+
+[收合側欄](lite-rail.png) · [展開側欄](lite-rail-expanded.png) · [輸入框旁的 token/s](lite-response-rate.png) · [自動審核結果](automatic-review.png)
+
 ## 獨立研究工作區
 
 30 個隔離的 Chromium 情境全數通過。測試從 Lite 畫面操作真實後端，對話測試使用可控制串流及 token 回報的本機測試模型。遷移測試使用自製的匯出檔。以下截圖來自測試與正式打包程式。[瀏覽器測試報告截圖](science-tests.png)

@@ -9,7 +9,7 @@ import { NotificationProvider } from "@/context/notification"
 import { ModelsProvider } from "@/context/models"
 import { DialogProvider } from "@synsci/ui/context/dialog"
 import { CommandProvider } from "@/context/command"
-import { LanguageProvider, useLanguage } from "@/context/language"
+import { LanguageProvider, useLanguage, type Locale } from "@/context/language"
 import { HighlightsProvider } from "@/context/highlights"
 import { ErrorPage } from "@/pages/error"
 
@@ -18,11 +18,11 @@ function UiI18nBridge(props: ParentProps) {
   return <I18nProvider value={{ locale: language.locale, t: language.t }}>{props.children}</I18nProvider>
 }
 
-export function AppBaseProviders(props: ParentProps) {
+export function AppBaseProviders(props: ParentProps<{ defaultLocale?: Locale }>) {
   return (
     <MetaProvider>
       <ThemeProvider defaultTheme="openscience">
-        <LanguageProvider>
+        <LanguageProvider defaultLocale={props.defaultLocale}>
           <UiI18nBridge>
             <ErrorBoundary fallback={(error) => <ErrorPage error={error} />}>
               <DialogProvider>{props.children}</DialogProvider>

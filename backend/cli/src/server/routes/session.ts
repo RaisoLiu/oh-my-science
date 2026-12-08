@@ -70,7 +70,7 @@ export const SessionRoutes = lazy(() =>
         },
       }),
       async (c) => {
-        if (!c.req.header("x-openscience-project")) return c.json({ message: "請選擇目的專案。" }, 400)
+        if (!c.req.header("x-openscience-project")) return c.json({ message: "Choose a destination project." }, 400)
         const form = await c.req.formData().catch(() => undefined)
         if (
           !form ||
@@ -79,7 +79,12 @@ export const SessionRoutes = lazy(() =>
           form.getAll("transcript").length > 1 ||
           form.getAll("archive").length > 1
         )
-          return c.json({ message: "請使用單一對話 JSON、單一產物 ZIP 或個別檔案。" }, 400)
+          return c.json(
+            {
+              message: "Choose at most one conversation JSON and one artifact ZIP. You can also add individual files.",
+            },
+            400,
+          )
         const files = (name: string) => form.getAll(name).filter((value): value is File => typeof value !== "string")
         try {
           return c.json(

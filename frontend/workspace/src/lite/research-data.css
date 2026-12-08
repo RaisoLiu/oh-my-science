@@ -27,7 +27,7 @@
 }
 .research-data [aria-pressed="true"] {
   background: var(--rail);
-  font-weight: 600;
+  font-weight: var(--font-weight-emphasis, 600);
 }
 .research-data [role="alert"] {
   color: #8a392f;

@@ -38,7 +38,7 @@ export namespace ScienceImport {
     try {
       data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
     } catch {
-      throw new InputError("對話檔必須是可讀取的 UTF-8 JSON。")
+      throw new InputError("The conversation file must contain valid UTF-8 JSON.")
     }
     const top = object(data)
     const conversation = object(top?.session) ?? object(top?.conversation) ?? top
@@ -105,7 +105,7 @@ export namespace ScienceImport {
           /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(s),
       )
     )
-      throw new InputError("檔名含有無法安全複製的路徑。")
+      throw new InputError("A filename contains a path that cannot be copied safely.")
     return name
   }
 
@@ -116,19 +116,19 @@ export namespace ScienceImport {
     let count = 0
     try {
       for await (const entry of reader.getEntriesGenerator()) {
-        if (++count > entryLimit) throw new InputError("ZIP 項目過多，最多 2,000 項。")
+        if (++count > entryLimit) throw new InputError("The ZIP contains more than 2,000 entries.")
         const name = portable(entry.directory ? entry.filename.replace(/\/$/u, "") : entry.filename)
         const mode = (entry.externalFileAttributes >>> 16) & 0o170000
         if (entry.encrypted || (mode !== 0 && mode !== 0o100000 && mode !== 0o040000))
-          throw new InputError("ZIP 含有加密檔、連結或特殊檔案。")
+          throw new InputError("The ZIP contains an encrypted file, link, or special file.")
         if (entry.directory) continue
-        if (entry.uncompressedSize > extractedLimit - total) throw new InputError("ZIP 解壓縮後超過 128 MiB。")
+        if (entry.uncompressedSize > extractedLimit - total) throw new InputError("The extracted ZIP exceeds 128 MiB.")
         const chunks: Uint8Array[] = []
         await entry.getData(
           new WritableStream<Uint8Array>({
             write(chunk) {
               total += chunk.byteLength
-              if (total > extractedLimit) throw new InputError("ZIP 解壓縮後超過 128 MiB。")
+              if (total > extractedLimit) throw new InputError("The extracted ZIP exceeds 128 MiB.")
               chunks.push(chunk)
             },
           }),
@@ -138,7 +138,7 @@ export namespace ScienceImport {
       }
     } catch (error) {
       if (error instanceof InputError) throw error
-      throw new InputError("無法讀取 ZIP，請確認檔名、資料完整性與壓縮格式。")
+      throw new InputError("Could not read the ZIP. Check its filenames, integrity, and compression format.")
     } finally {
       await reader.close()
     }
@@ -146,14 +146,14 @@ export namespace ScienceImport {
 
   export async function run(input: { transcript?: File; archive?: File; files: File[] }) {
     const selected = [input.transcript, input.archive, ...input.files].filter((item): item is File => !!item)
-    if (!selected.length) throw new InputError("請選擇對話、研究檔案或產物 ZIP。")
+    if (!selected.length) throw new InputError("Choose a conversation, research file, or artifact ZIP.")
     if (selected.length > entryLimit || selected.reduce((size, file) => size + file.size, 0) > uploadLimit)
-      throw new InputError("每次匯入最多 64 MiB、2,000 個檔案。")
+      throw new InputError("Each import can contain up to 64 MiB and 2,000 files.")
     const copied = new Map<string, Uint8Array>()
     const paths = new Set<string>()
     const add = (name: string, data: Uint8Array) => {
       const key = name.normalize("NFC").toLowerCase()
-      if (paths.has(key)) throw new InputError("檔名重複（" + name + "）")
+      if (paths.has(key)) throw new InputError("Duplicate filename: " + name)
       paths.add(key)
       copied.set(name, data)
     }
@@ -166,12 +166,12 @@ export namespace ScienceImport {
     }
     if (input.archive) await unpack(input.archive, add)
     for (const file of input.files) add("files/" + portable(file.name, true), new Uint8Array(await file.arrayBuffer()))
-    if (!copied.size) throw new InputError("ZIP 中沒有可複製的檔案。")
+    if (!copied.size) throw new InputError("The ZIP has no files to copy.")
     // Reject file/parent collisions before creating the destination session.
     for (const name of paths) {
       const segments = name.split("/")
       while (segments.pop() !== undefined && segments.length)
-        if (paths.has(segments.join("/"))) throw new InputError("檔案路徑與資料夾重疊。")
+        if (paths.has(segments.join("/"))) throw new InputError("A file and folder share the same path.")
     }
     const hash = createHash("sha256")
     for (const [name, bytes] of [...copied].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -190,7 +190,7 @@ export namespace ScienceImport {
       } catch (error) {
         if (!Storage.NotFoundError.isInstance(error)) throw error
       }
-      const title = history?.title || selected[0].name.replace(/\.[^.]+$/u, "").slice(0, 128) || "Claude Science 匯入"
+      const title = history?.title || selected[0].name.replace(/\.[^.]+$/u, "").slice(0, 128) || "Claude Science import"
       const session = await Session.create({ title, workspace: "isolated", workingRoot: "scratch" })
       try {
         const root = (await SessionFilesystem.snapshot(session.id)).workspace.scratchRoot
@@ -204,14 +204,14 @@ export namespace ScienceImport {
         const turns = history?.turns ?? []
         const files = copied.size - (input.transcript ? 1 : 0)
         const note = [
-          "【Claude Science 匯入紀錄】",
-          transcriptName ? "原始對話 JSON 保存在 claude-science/" + transcriptName + "。" : "",
-          !turns.length && history ? "未辨識到可轉換的對話文字，可參照原始檔繼續。" : "",
-          history?.unconverted ? "部分紀錄或內容只保存在原始 JSON。" : "",
+          "Claude Science import record",
+          transcriptName ? "Original conversation JSON: claude-science/" + transcriptName : "",
+          !turns.length && history
+            ? "No conversation text was recognized. You can continue from the original file."
+            : "",
+          history?.unconverted ? "The original JSON contains additional records or content." : "",
           files
-            ? "已複製 " +
-              files +
-              " 個檔案，在「檔案 → 對話產物 → claude-science」查看。ZIP 產物位於 artifacts/，個別檔案位於 files/。"
+            ? `Copied files: ${files}. Open Files → Conversation artifacts → claude-science. Look in artifacts/ for files from the ZIP and files/ for individual uploads.`
             : "",
         ]
           .filter(Boolean)

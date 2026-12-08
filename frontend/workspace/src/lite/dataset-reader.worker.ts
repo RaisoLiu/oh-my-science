@@ -18,7 +18,7 @@ self.onmessage = async (event: MessageEvent<string>) => {
     const error =
       err instanceof Error && err.message.includes("8 MiB")
         ? err.message
-        : "下載失敗。請檢查網址與跨來源讀取設定，或改選本機檔案。"
+        : "Download failed. Check the URL and cross-origin permissions, or choose a local file."
     self.postMessage({ error } satisfies DatasetReply)
   }
 }

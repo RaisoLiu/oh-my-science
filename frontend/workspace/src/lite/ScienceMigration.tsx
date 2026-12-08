@@ -43,20 +43,20 @@ export default function ScienceMigration(props: {
     set({ result: undefined, error: "" })
   }
   return (
-    <section class="lite-science-migration" aria-label="匯入 Claude Science">
-      <h3>從 Claude Science 接續研究</h3>
+    <section class="lite-science-migration" aria-label="Import from Claude Science">
+      <h3>Continue your research from Claude Science</h3>
       <p>
-        在舊版對話選單用 Export session 下載 JSON，再用 Download artifacts 匯出產物
-        ZIP。上傳檔案、舊版本及溯源程式碼可逐一下載後加入。{" "}
+        In the original conversation, choose Export session to download the JSON and Download artifacts to get the
+        artifact ZIP. Download and add uploaded files, earlier versions, or provenance code individually.{" "}
         <a href="https://claude.com/docs/claude-science/artifacts#download-your-work" target="_blank" rel="noreferrer">
-          官方匯出說明
+          Official export guide
         </a>
       </p>
       <fieldset disabled={s.busy}>
         <label>
-          目的專案
+          Destination project
           <select
-            aria-label="匯入目的專案"
+            aria-label="Import destination project"
             value={selected()?.id ?? ""}
             onChange={(e) => {
               set("project", e.currentTarget.value)
@@ -64,7 +64,7 @@ export default function ScienceMigration(props: {
             }}
           >
             <option value="" disabled>
-              選擇目的專案
+              Choose a destination project
             </option>
             <For each={projects()}>
               {(project) => <option value={project.id}>{project.name || project.worktree}</option>}
@@ -72,10 +72,10 @@ export default function ScienceMigration(props: {
           </select>
         </label>
         <Show when={!projects().length}>
-          <span>請先新增一個專案，再匯入檔案。</span>
+          <span>Create a project to import your files.</span>
         </Show>
         <label>
-          對話 JSON
+          Conversation JSON
           <input
             type="file"
             accept=".json,application/json"
@@ -86,7 +86,7 @@ export default function ScienceMigration(props: {
           />
         </label>
         <label>
-          產物 ZIP
+          Artifact ZIP
           <input
             type="file"
             accept=".zip,application/zip"
@@ -97,7 +97,7 @@ export default function ScienceMigration(props: {
           />
         </label>
         <label>
-          其他研究檔案
+          Additional research files
           <input
             type="file"
             multiple
@@ -109,11 +109,12 @@ export default function ScienceMigration(props: {
         </label>
       </fieldset>
       <p>
-        目的伺服器 <code>{new URL(server).host}</code>。每次最多 64 MiB。原始 JSON
-        會完整保留。可辨識的使用者與助理文字會成為對話。桌面程式的 orgs 資料庫格式尚未支援。
+        Destination server <code>{new URL(server).host}</code>. Each import can contain up to 64 MiB. The project keeps
+        the original JSON and turns recognized user and assistant messages into a conversation. The desktop app’s orgs
+        database format is unsupported.
       </p>
       <Show when={size() > 64 * 1024 * 1024}>
-        <p role="alert">選取的檔案超過 64 MiB，請分批匯入。</p>
+        <p role="alert">The selected files exceed 64 MiB. Import them in smaller batches.</p>
       </Show>
       <button
         type="button"
@@ -122,7 +123,7 @@ export default function ScienceMigration(props: {
         }
         onClick={() => void copy()}
       >
-        {s.busy ? "正在複製…" : "複製到專案"}
+        {s.busy ? "Copying…" : "Copy to project"}
       </button>
       <Show when={s.error}>
         <p role="alert">{s.error}</p>
@@ -131,17 +132,19 @@ export default function ScienceMigration(props: {
         {(result) => (
           <div role="status">
             <p>
-              {result().reused ? "已找到相同的匯入副本" : "已建立研究對話"} · {result().turns} 則訊息 · {result().files}{" "}
-              個檔案
+              {result().reused ? "Found an existing copy of this import" : "Created a research conversation"} ·
+              Messages: {result().turns} · Files: {result().files}
             </p>
             <Show when={result().transcript && !result().turns}>
-              <p>未辨識到對話欄位，完整 JSON 已存入對話產物，可作為後續研究的參考。</p>
+              <p>
+                No conversation fields were recognized. You can open the original JSON in the conversation artifacts.
+              </p>
             </Show>
             <Show when={result().unconverted > 0}>
-              <p>{result().unconverted} 筆紀錄含有僅保存在原始 JSON 的內容。</p>
+              <p>Records with content preserved only in the original JSON: {result().unconverted}</p>
             </Show>
             <button type="button" onClick={() => props.onOpen(s.project, result().sessionID)}>
-              繼續研究
+              Continue research
             </button>
           </div>
         )}

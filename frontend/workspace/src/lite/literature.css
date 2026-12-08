@@ -71,7 +71,7 @@
 }
 .lite-literature a {
   color: var(--green);
-  font-weight: 600;
+  font-weight: var(--font-weight-emphasis, 600);
 }
 .lite-literature small,
 .lit-provenance,

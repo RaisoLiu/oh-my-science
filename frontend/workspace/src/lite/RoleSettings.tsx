@@ -13,6 +13,7 @@ type Role = {
   providerID?: string
   modelID?: string
   variant?: string
+  autoReview?: boolean
   skills: string[]
 }
 type Model = { id: string; name: string; variants?: Record<string, unknown> }
@@ -101,11 +102,11 @@ export default function RoleSettings(props: {
     const result = await read<{ roles: Role[] }>("/config/lite-roles", body("PUT", { roles: s.roles }))
     set("roles", reconcile(result.roles))
     window.dispatchEvent(new Event("openscience:lite-roles"))
-    set("notice", "已儲存角色設定")
+    set("notice", "Roles saved")
   }
   function add() {
     const id = "worker-" + crypto.randomUUID().slice(0, 8)
-    set("roles", s.roles.length, { id, label: "新子代理", access: "read", skills: [] })
+    set("roles", s.roles.length, { id, label: "New worker", access: "read", skills: [] })
     set("selected", id)
   }
   async function launch() {
@@ -141,7 +142,7 @@ export default function RoleSettings(props: {
         ],
       }),
     )
-    set({ notice: "任務已送出", brief: "" })
+    set({ notice: "Task assigned", brief: "" })
     props.onRunning?.(sessionID)
   }
   async function scan() {
@@ -154,7 +155,7 @@ export default function RoleSettings(props: {
     set({
       available: models,
       model: models[0] ?? "",
-      notice: models.length ? "已讀取模型清單" : "此端點沒有已載入的模型",
+      notice: models.length ? "Model list loaded" : "No models are loaded at this endpoint",
     })
   }
   async function connect() {
@@ -165,7 +166,7 @@ export default function RoleSettings(props: {
       tokens !== undefined &&
       (!canTuneOllama(url) || !Number.isInteger(tokens) || tokens < 1024 || tokens > 2_097_152)
     )
-      throw new Error("Ollama 的 context 須為 1,024 至 2,097,152 的整數。")
+      throw new Error("Enter a whole number from 1,024 to 2,097,152 for the Ollama context window.")
     const alias =
       tokens === undefined
         ? undefined
@@ -188,31 +189,31 @@ export default function RoleSettings(props: {
     set({
       key: "",
       notice: tokens
-        ? `已連接 Ollama，context 為 ${tokens.toLocaleString("en-US")} tokens。儲存後套用到角色。`
-        : "已連接本機模型。儲存後套用到角色。",
+        ? `Connected to Ollama with a context window of ${tokens.toLocaleString("en-US")} tokens. Save to apply it to this role.`
+        : "Local model connected. Save to apply it to this role.",
     })
   }
   async function auth() {
     const methods = await read<Record<string, Array<{ type: string; label: string }>>>("/provider/auth")
     const options = methods["openai-codex"] ?? []
     const method = options.findIndex((m) => m.type === "oauth" && /device/i.test(m.label))
-    if (method < 0) throw new Error("此伺服器沒有啟用 Codex 裝置登入")
+    if (method < 0) throw new Error("Codex device sign-in is unavailable on this server")
     const result = await read<{ url: string; instructions: string }>(
       "/provider/openai-codex/oauth/authorize",
       body("POST", { method }),
     )
-    if (new URL(result.url).protocol !== "https:") throw new Error("登入網址無效")
+    if (new URL(result.url).protocol !== "https:") throw new Error("Invalid sign-in URL")
     set({ method, authUrl: result.url, authCode: result.instructions })
   }
   return (
-    <section class="lite-roles" aria-label="角色設定">
+    <section class="lite-roles" aria-label="Roles">
       <header>
-        <h2>角色與模型</h2>
+        <h2>Roles and models</h2>
         <button type="button" disabled={s.pending} onClick={add}>
-          新增子代理
+          Add worker
         </button>
       </header>
-      <div class="lite-role-tabs" aria-label="角色">
+      <div class="lite-role-tabs" aria-label="Roles">
         <For each={s.roles}>
           {(r) => (
             <button
@@ -232,7 +233,7 @@ export default function RoleSettings(props: {
         {(current) => (
           <>
             <label>
-              角色名稱
+              Role name
               <input
                 value={current().label}
                 maxlength={100}
@@ -240,7 +241,7 @@ export default function RoleSettings(props: {
               />
             </label>
             <label>
-              模型連線
+              Model connection
               <select
                 value={current().providerID ?? ""}
                 onChange={(e) => {
@@ -252,11 +253,11 @@ export default function RoleSettings(props: {
                   })
                 }}
               >
-                <option value="">{s.selected === "main" ? "專案預設" : "沿用主對話"}</option>
+                <option value="">{s.selected === "main" ? "Project default" : "Use main conversation model"}</option>
                 <For each={s.providers}>
                   {(p) => (
                     <option value={p.id}>
-                      {p.id === "openai-codex" ? "Codex 訂閱" : p.name} · {p.id}
+                      {p.id === "openai-codex" ? "Codex subscription" : p.name} · {p.id}
                     </option>
                   )}
                 </For>
@@ -265,7 +266,7 @@ export default function RoleSettings(props: {
             <Show when={provider()}>
               {(p) => (
                 <label>
-                  模型
+                  Model
                   <select
                     value={current().modelID}
                     onChange={(e) => update({ modelID: e.currentTarget.value, variant: undefined })}
@@ -276,30 +277,38 @@ export default function RoleSettings(props: {
               )}
             </Show>
             <label>
-              推理強度
+              Reasoning effort
               <select
                 disabled={!Object.keys(model()?.variants ?? {}).length}
                 value={current().variant ?? ""}
                 onChange={(e) => update({ variant: e.currentTarget.value || undefined })}
               >
-                <option value="">由模型決定</option>
+                <option value="">Model default</option>
                 <For each={Object.keys(model()?.variants ?? {})}>{(v) => <option value={v}>{v}</option>}</For>
               </select>
             </label>
             <Show when={s.selected !== "main" && s.selected !== "reviewer"}>
               <label>
-                工作權限
+                Worker access
                 <select
                   value={current().access}
                   onChange={(e) => update({ access: e.currentTarget.value === "write" ? "write" : "read" })}
                 >
-                  <option value="read">唯讀查找</option>
-                  <option value="write">獨立 Git worktree 編輯</option>
+                  <option value="read">Read only</option>
+                  <option value="write">Edit in a separate Git worktree</option>
                 </select>
               </label>
             </Show>
             <Show when={s.selected === "reviewer"}>
-              <p>唯讀審查提交的版本或工作目錄變更。報告附上審查快照。</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={current().autoReview ?? false}
+                  onChange={(e) => update({ autoReview: e.currentTarget.checked })}
+                />
+                Automatically review completed replies
+              </label>
+              <p>The reviewer reads a snapshot of the submitted material. The report includes that snapshot.</p>
             </Show>
             <details
               onToggle={(e) => {
@@ -314,7 +323,7 @@ export default function RoleSettings(props: {
                     .catch((e) => set("error", failure(e)))
               }}
             >
-              <summary>角色技能 · {current().skills.length} 項</summary>
+              <summary>Role skills ({current().skills.length})</summary>
               <div class="lite-role-skills">
                 <For each={s.skills}>
                   {(skill) => (
@@ -338,7 +347,7 @@ export default function RoleSettings(props: {
             </details>
             <div class="lite-role-actions">
               <button class="lite-role-primary" disabled={s.pending} onClick={() => void action(save)}>
-                儲存設定
+                Save settings
               </button>
               <Show when={s.selected !== "main" && s.selected !== "reviewer"}>
                 <button
@@ -351,40 +360,40 @@ export default function RoleSettings(props: {
                     set("selected", "main")
                   }}
                 >
-                  移除角色
+                  Remove role
                 </button>
               </Show>
             </div>
             <Show when={s.selected !== "main" && props.sessionID}>
               <Show when={s.selected === "reviewer"}>
                 <label>
-                  審查來源
+                  Review source
                   <select value={s.targetKind} onChange={(e) => set("targetKind", e.currentTarget.value)}>
-                    <option value="git">Git 已追蹤變更或最新提交</option>
-                    <option value="file">指定文字檔（含新檔）</option>
-                    <option value="text">貼上文字</option>
+                    <option value="git">Tracked Git changes or latest commit</option>
+                    <option value="file">Text file (including new files)</option>
+                    <option value="text">Pasted text</option>
                   </select>
                 </label>
                 <Show
                   when={s.targetKind !== "text"}
                   fallback={
                     <label>
-                      待審內容
+                      Text to review
                       <textarea value={s.targetText} onInput={(e) => set("targetText", e.currentTarget.value)} />
                     </label>
                   }
                 >
                   <label>
-                    工作目錄
+                    Working directory
                     <select value={s.targetChild} onChange={(e) => set("targetChild", e.currentTarget.value)}>
-                      <option value="">主對話</option>
+                      <option value="">Main conversation</option>
                       <For each={s.children}>{(c) => <option value={c.id}>{c.title}</option>}</For>
                     </select>
                   </label>
                 </Show>
                 <Show when={s.targetKind === "file"}>
                   <label>
-                    檔案路徑
+                    File path
                     <input
                       value={s.targetFile}
                       onInput={(e) => set("targetFile", e.currentTarget.value)}
@@ -394,7 +403,7 @@ export default function RoleSettings(props: {
                 </Show>
               </Show>
               <label>
-                任務說明
+                Task instructions
                 <textarea rows={3} value={s.brief} onInput={(e) => set("brief", e.currentTarget.value)} />
               </label>
               <button
@@ -407,7 +416,7 @@ export default function RoleSettings(props: {
                 }
                 onClick={() => void action(launch)}
               >
-                指派給{current().label}
+                Assign to {current().label}
               </button>
             </Show>
           </>
@@ -415,11 +424,11 @@ export default function RoleSettings(props: {
       </Show>
       <Show when={s.selected === "reviewer" && props.sessionID && s.children.length}>
         <details>
-          <summary>核對審查版本</summary>
+          <summary>Check reviewed version</summary>
           <label>
-            子任務
+            Worker
             <select value={s.reviewChild} onChange={(e) => set("reviewChild", e.currentTarget.value)}>
-              <option value="">選擇已執行的審查</option>
+              <option value="">Choose a previous review</option>
               <For each={s.children}>{(c) => <option value={c.id}>{c.title}</option>}</For>
             </select>
           </label>
@@ -432,7 +441,7 @@ export default function RoleSettings(props: {
                 )
                 set(
                   "notice",
-                  (r.stale ? "已修改，待重新審查" : "與審查時版本一致") +
+                  (r.stale ? "Changed since review" : "Matches reviewed version") +
                     " · " +
                     r.source +
                     " · " +
@@ -442,21 +451,21 @@ export default function RoleSettings(props: {
               })
             }
           >
-            比對目前版本
+            Compare current version
           </button>
         </details>
       </Show>
       <details>
-        <summary>新增模型連線</summary>
+        <summary>Add model connection</summary>
         <Show when={props.onSettings}>
           {(open) => (
             <button type="button" onClick={() => open()("models", "provider-api-keys")}>
-              管理 OpenAI 與其他供應商的 API 金鑰
+              Manage API keys for OpenAI and other providers
             </button>
           )}
         </Show>
         <label>
-          本機 API 位址
+          Local API URL
           <input
             type="url"
             disabled={s.pending}
@@ -465,15 +474,15 @@ export default function RoleSettings(props: {
           />
         </label>
         <label>
-          API 金鑰（選填）
+          API key (optional)
           <input type="password" autocomplete="off" value={s.key} onInput={(e) => set("key", e.currentTarget.value)} />
         </label>
         <button disabled={s.pending} onClick={() => void action(scan)}>
-          列出本機模型
+          List local models
         </button>
         <Show when={s.available.length}>
           <label>
-            端點模型
+            Endpoint model
             <select
               disabled={s.pending}
               value={s.model}
@@ -484,21 +493,21 @@ export default function RoleSettings(props: {
           </label>
           <Show when={canTuneOllama(s.url)}>
             <label>
-              Ollama context（tokens，選填）
+              Ollama context (tokens, optional)
               <input
                 type="text"
                 inputmode="numeric"
-                placeholder="例如 32768"
+                placeholder="e.g. 32768"
                 value={s.context}
                 disabled={s.pending}
                 onInput={(e) => set("context", e.currentTarget.value)}
               />
             </label>
-            <p>填寫後會在本機 Ollama 建立指定長度的模型別名。留白沿用端點預設。</p>
+            <p>Enter a size to create a local Ollama model alias with this context window. Leave it blank to use the endpoint default.</p>
           </Show>
           <details>
-            <summary>端點支援的推理強度（選填）</summary>
-            <p>依此模型 API 接受的 reasoning_effort 選取。系統會將選項提供給每個角色。</p>
+            <summary>Supported reasoning levels (optional)</summary>
+            <p>Select the reasoning levels the model API accepts. Each role can then choose one of these levels.</p>
             <div class="lite-role-skills">
               <For each={["none", "minimal", "low", "medium", "high", "xhigh", "max"]}>
                 {(value) => (
@@ -520,17 +529,17 @@ export default function RoleSettings(props: {
             </div>
           </details>
           <button disabled={s.pending} onClick={() => void action(connect)}>
-            連接所選模型
+            Connect selected model
           </button>
         </Show>
         <hr />
         <button disabled={s.pending} onClick={() => void action(auth)}>
-          登入 Codex 訂閱
+          Sign in with a Codex subscription
         </button>
         <Show when={s.authUrl}>
           <p>
             <a href={s.authUrl} target="_blank" rel="noopener noreferrer">
-              開啟 ChatGPT 登入
+              Open ChatGPT sign-in
             </a>{" "}
             · {s.authCode}
           </p>
@@ -540,11 +549,11 @@ export default function RoleSettings(props: {
               void action(async () => {
                 await read("/provider/openai-codex/oauth/callback", body("POST", { method: s.method }))
                 await catalog()
-                set({ authUrl: "", authCode: "", notice: "已連接 Codex 訂閱" })
+                set({ authUrl: "", authCode: "", notice: "Codex subscription connected" })
               })
             }
           >
-            完成登入
+            Finish sign-in
           </button>
         </Show>
       </details>

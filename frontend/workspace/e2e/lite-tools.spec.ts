@@ -22,19 +22,19 @@ test("Lite opens research surfaces in place and its terminal executes a shell co
   })
   try {
     await page.goto(`/lite?project=${project.id}&session=${session.id}`)
-    await page.getByRole("button", { name: "工作台", exact: true }).click()
-    const nav = page.getByRole("navigation", { name: "工作區工具" })
-    await nav.getByRole("button", { name: "檔案與成果" }).click()
+    await page.getByRole("button", { name: "Workbench", exact: true }).click()
+    const nav = page.getByRole("navigation", { name: "Workbench tools" })
+    await nav.getByRole("button", { name: "Files and results" }).click()
     await expect(page.getByRole("region", { name: "Files", exact: true })).toBeVisible()
     for (const [button, region] of [
-      ["運算", "Compute"],
-      ["瀏覽器參考資料", "Browser references"],
-      ["自動研究", "Autoresearch"],
+      ["Compute", "Compute"],
+      ["Browser references", "Browser references"],
+      ["Autoresearch", "Autoresearch"],
     ]) {
       await nav.getByRole("button", { name: button, exact: true }).click()
       await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible()
     }
-    await nav.getByRole("button", { name: "終端機" }).click()
+    await nav.getByRole("button", { name: "Terminal" }).click()
     const input = page
       .getByRole("region", { name: "Session terminal" })
       .locator(terminalSelector)
@@ -64,20 +64,20 @@ test("Lite renames and exports a conversation, opens review, and forks it in pla
     ),
   })
   await page.goto(`/lite?project=${project.id}&session=${session.id}`)
-  await page.getByRole("button", { name: "工作台", exact: true }).click()
-  await page.getByRole("button", { name: "對話管理與進階輸入" }).click()
-  await page.getByRole("button", { name: "重新命名", exact: true }).click()
+  await page.getByRole("button", { name: "Workbench", exact: true }).click()
+  await page.getByRole("button", { name: "Conversation tools and advanced input" }).click()
+  await page.getByRole("button", { name: "Rename", exact: true }).click()
   const modal = page.getByRole("dialog")
   await modal.getByRole("textbox").fill("Renamed trial")
   await modal.getByRole("button", { name: "OK", exact: true }).click()
   await expect.poll(async () => (await sdk.session.get({ sessionID: session.id })).data?.title).toBe("Renamed trial")
   const downloaded = page.waitForEvent("download")
-  await page.getByRole("button", { name: "匯出 JSON", exact: true }).click()
+  await page.getByRole("button", { name: "Export JSON", exact: true }).click()
   expect((await downloaded).suggestedFilename()).toBe(session.id + ".json")
-  await page.getByRole("button", { name: "共同審閱", exact: true }).click()
+  await page.getByRole("button", { name: "Peer review", exact: true }).click()
   await expect(modal).toContainText("Session review")
   await page.keyboard.press("Escape")
-  await page.getByText("進階訊息與附件", { exact: true }).click()
+  await page.getByText("Advanced messages and attachments", { exact: true }).click()
   const editor = page.locator('[data-component="prompt-input"][contenteditable="true"]')
   await expect(editor).toBeVisible()
   await editor.fill("Please reply with E2E_OK_6288")
@@ -91,12 +91,12 @@ test("Lite renames and exports a conversation, opens review, and forks it in pla
     model: { providerID: "e2e", modelID: "echo" },
     variant: "low",
   })
-  await page.getByText("逐輪記錄、工具呼叫與復原", { exact: true }).click()
+  await page.getByText("Turn history, tool calls, and revert", { exact: true }).click()
   await expect(
     page.locator('[data-slot="session-turn-response-section"]').filter({ hasText: "E2E_OK_6288" }),
   ).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: info.outputPath("lite-workbench-session.png") })
-  await page.getByRole("button", { name: "建立分支", exact: true }).click()
+  await page.getByRole("button", { name: "Fork conversation", exact: true }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get("session")).not.toBe(session.id)
   const forkID = new URL(page.url()).searchParams.get("session")
   expect(forkID).toBeTruthy()

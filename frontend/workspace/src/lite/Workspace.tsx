@@ -64,7 +64,7 @@ function WorkspaceRoutes(props: Props) {
   })
   function Content() {
     return (
-      <Suspense fallback={<p class="lite-muted">載入中…</p>}>
+      <Suspense fallback={<p class="lite-muted">Loading…</p>}>
         <Switch>
           <Match when={props.panel === "settings"}>
             <Settings initialPanel={props.initialPanel} anchor={props.anchor} />
@@ -123,7 +123,7 @@ function WorkspaceRoutes(props: Props) {
 export default function Workspace(props: Props) {
   return (
     <PlatformProvider value={platform}>
-      <AppBaseProviders>
+      <AppBaseProviders defaultLocale="en">
         <ServerProvider defaultUrl={server}>
           <WorkspaceRoutes {...props} />
         </ServerProvider>
