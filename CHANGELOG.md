@@ -8,7 +8,7 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
-- Select a passage in a Lite reply and choose **Add note**. Collect quotes and comments in the conversation draft and send them together.
+- Select a passage in a Lite reply and choose **Add note**. **Save note** collects it under a small notebook icon above the message box. Open the icon to edit or remove notes, then send them together with an optional message.
 
 - Lite outlines sent messages and displays replies without a repeated author header. Worker history opens from the icon beside the conversation status.
 

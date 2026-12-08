@@ -1,11 +1,15 @@
 import { createMemo, createEffect, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { LiteIcon } from "@synsci/ui/lite-icon"
+import type { QuoteNote } from "./quote-draft"
 import "./quote-notes.css"
 
 type Excerpt = { text: string; range: Range }
 type Action = { kind: "selection"; excerpt: Excerpt } | { kind: "note"; excerpt: Excerpt; note: string }
 
-export default function QuoteNotes(props: { transcript: HTMLElement; onAdd: (text: string) => void }) {
+export default function QuoteNotes(props: {
+  transcript: HTMLElement
+  onAdd: (note: Pick<QuoteNote, "quote" | "comment">) => void
+}) {
   const [action, setAction] = createSignal<Action>()
   const excerpt = createMemo(() => action()?.excerpt)
   const editing = createMemo(() => action()?.kind === "note")
@@ -75,13 +79,9 @@ export default function QuoteNotes(props: { transcript: HTMLElement; onAdd: (tex
   function save() {
     const current = action()
     if (current?.kind !== "note" || !current.note.trim()) return
-    const quote = current.excerpt.text
-      .split(/\r?\n/)
-      .map((line) => "> " + line)
-      .join("\n")
     setAction(undefined)
     document.getSelection()?.removeAllRanges()
-    props.onAdd(quote + "\n\n" + current.note.trim())
+    props.onAdd({ quote: current.excerpt.text, comment: current.note.trim() })
   }
 
   onMount(() => {
@@ -177,7 +177,7 @@ export default function QuoteNotes(props: { transcript: HTMLElement; onAdd: (tex
                 Cancel
               </button>
               <button class="lite-quote-save" type="submit" disabled={!canSave()}>
-                Add to draft
+                Save note
               </button>
             </footer>
           </form>

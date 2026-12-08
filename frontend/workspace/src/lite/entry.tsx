@@ -18,6 +18,7 @@ import type { Project, Session } from "@synsci/sdk/v2/client"
 import { LiteIcon, type LiteIconName } from "@synsci/ui/lite-icon"
 import { createSessionTabs } from "@/atlas/store/sessionTabs"
 import { Identifier } from "@/utils/id"
+import { draftMessage, isConversationDraft, type ConversationDraft } from "./quote-draft"
 import type { SettingsPanelId } from "@/components/settings/registry"
 import {
   failure,
@@ -32,6 +33,7 @@ import {
 const TabStrip = lazy(() => import("@/pages/session-tabs").then((m) => ({ default: m.SessionTabStrip })))
 const Thread = lazy(() => import("./Thread"))
 const QuoteNotes = lazy(() => import("./QuoteNotes"))
+const DraftNotes = lazy(() => import("./DraftNotes"))
 import { conversationIcon } from "./conversation-icon"
 import { idleRate, type RateDisplay } from "./throughput"
 import "./lite.css"
@@ -75,7 +77,7 @@ function App() {
     sessions: [] as Session[],
     recentLimit: 16,
     moreRecent: false,
-    drafts: {} as Record<string, string>,
+    drafts: {} as Record<string, ConversationDraft>,
     error: "",
     status: "Ready",
     workersOpen: false,
@@ -157,7 +159,7 @@ function App() {
               id,
               title: row.title,
               working: id === state.sessionID && !!state.run,
-              dirty: !!state.drafts[state.projectID + ":" + id],
+              dirty: hasContent(state.drafts[state.projectID + ":" + id]),
               unread: tabs.unread(id, row.time.updated),
             },
           ]
@@ -165,10 +167,14 @@ function App() {
     }),
   )
   const currentKey = () => `${state.projectID}:${state.sessionID || "new"}`
-  const draft = () => state.drafts[currentKey()] ?? ""
-  const setDraft = (v: string) => set("drafts", currentKey(), v)
+  const emptyDraft: ConversationDraft = { text: "", notes: [] }
+  const draft = () => state.drafts[currentKey()] ?? emptyDraft
+  function hasContent(value: ConversationDraft | undefined) {
+    return !!value && (!!value.text.trim() || value.notes.length > 0)
+  }
+  const setDraft = (text: string) => set("drafts", currentKey(), { text, notes: draft().notes })
   // The pending request survives reloads and is cleared when we have a server receipt.
-  type Pending = { sessionID: string; messageID: string; text: string }
+  type Pending = { sessionID: string; messageID: string; text: string; draft?: ConversationDraft }
   const pending = new Map<string, Pending>()
   function pendingKey(pid: string, id: string) {
     return "openscience.lite.pending:" + pid + ":" + (id || "new")
@@ -183,7 +189,12 @@ function App() {
         typeof value.sessionID === "string" &&
         typeof value.messageID === "string"
       )
-        return value
+        return {
+          sessionID: value.sessionID,
+          messageID: value.messageID,
+          text: value.text,
+          ...(isConversationDraft(value.draft) && { draft: value.draft }),
+        }
     } catch {}
   }
   function putPending(key: string, value?: Pending) {
@@ -256,7 +267,8 @@ function App() {
       tabs.markRead(id, Date.now())
     }
     const retry = getPending(pendingKey(state.projectID, id))
-    if (retry && !draft()) setDraft(retry.text)
+    if (retry && !hasContent(draft()))
+      set("drafts", currentKey(), retry.draft ? structuredClone(retry.draft) : { text: retry.text, notes: [] })
     follow = true
     setRoute(state.projectID, id || "new", push)
     textarea?.focus({ preventScroll: true })
@@ -265,7 +277,7 @@ function App() {
     navigation++
     tabs.activateProject(id)
     const gen = ++generation
-    const before = draft()
+    const before = draft().text
     const wasLoading = !state.projectID
     set({
       resolving: true,
@@ -287,7 +299,7 @@ function App() {
       mobileNav: false,
     })
     if (wasLoading && before) {
-      set("drafts", ":new", "")
+      set("drafts", ":new", { text: "", notes: [] })
       setDraft(before)
     }
     setRoute(id, preferred, push)
@@ -306,9 +318,9 @@ function App() {
       const list = preferred ? [] : await recent()
       if (gen !== generation) return
       const choice = preferred === "new" ? "" : preferred || list[0]?.id || ""
-      const typed = draft()
+      const typed = draft().text
       chooseSession(choice, false)
-      if (typed && !draft()) setDraft(typed)
+      if (typed && !hasContent(draft())) setDraft(typed)
     } catch (err) {
       if (gen === generation) set("error", failure(err))
     } finally {
@@ -355,7 +367,7 @@ function App() {
       const deliver = state.submitAfterCreate
       set("submitAfterCreate", false)
       await chooseProject(data.id, "new")
-      if (deliver && state.projectID === data.id && draft().trim()) await send()
+      if (deliver && state.projectID === data.id && hasContent(draft())) await send()
     } catch (err) {
       set("error", failure(err))
     } finally {
@@ -363,7 +375,8 @@ function App() {
     }
   }
   async function send() {
-    const text = draft().trim()
+    const submitted = { text: draft().text, notes: draft().notes.map((note) => ({ ...note })) }
+    const text = draftMessage(submitted)
     const a = api()
     if (!text || state.resolving || state.sending) return
     if (!a) {
@@ -377,10 +390,13 @@ function App() {
     const activeRun = state.run
     const originalKey = pendingKey(pid, initial)
     const saved = getPending(originalKey)
-    const attempt =
-      saved?.text === text
-        ? saved
-        : { sessionID: initial || Identifier.descending("session"), messageID: Identifier.ascending("message"), text }
+    const retry = saved?.text === text ? saved : undefined
+    const attempt: Pending = {
+      sessionID: retry?.sessionID || initial || Identifier.descending("session"),
+      messageID: retry?.messageID || Identifier.ascending("message"),
+      text,
+      draft: submitted.notes.length ? submitted : undefined,
+    }
     const id = attempt.sessionID
     putPending(originalKey, attempt)
     const canonicalKey = pendingKey(pid, id)
@@ -399,6 +415,12 @@ function App() {
           ).session.create({ id, workspace: "project", title: text.slice(0, 76) }, { throwOnError: true })
         ).data
         if (route === navigation && pid === state.projectID && !state.sessionID) {
+          // Typing can continue while the server allocates the conversation.
+          const current = draft()
+          if (!hasContent(state.drafts[pid + ":" + id])) {
+            set("drafts", pid + ":" + id, { text: current.text, notes: [...current.notes] })
+            set("drafts", key, { text: "", notes: [] })
+          }
           set("sessions", (list) => [row, ...list.filter((item) => item.id !== id)])
           set("sessionID", id)
           tabs.open(id)
@@ -423,8 +445,15 @@ function App() {
       putPending(originalKey)
       putPending(canonicalKey)
       if (getPending(pendingKey(pid, ""))?.messageID === messageID) putPending(pendingKey(pid, ""))
-      if ((state.drafts[key] ?? "").trim() === text) set("drafts", key, "")
-      if ((state.drafts[pid + ":" + id] ?? "").trim() === text) set("drafts", pid + ":" + id, "")
+      const sent = new Map(submitted.notes.map((note) => [note.id, note.comment]))
+      for (const owner of new Set([key, pid + ":" + id])) {
+        const current = state.drafts[owner]
+        if (!current) continue
+        set("drafts", owner, {
+          text: current.text === submitted.text ? "" : current.text,
+          notes: current.notes.filter((note) => sent.get(note.id) !== note.comment),
+        })
+      }
       if (pid === state.projectID && id === state.sessionID) {
         set("ack", "")
         if (receipt.runID !== activeRun) {
@@ -453,7 +482,6 @@ function App() {
     } catch (err) {
       if (route === navigation && pid === state.projectID) {
         set({ error: failure(err), ...(!state.run && { status: "Delivery unconfirmed" }), ack: "" })
-        if (!initial && state.sessionID === id && !draft()) setDraft(text)
       }
     } finally {
       set("sending", false)
@@ -844,17 +872,30 @@ function App() {
             <Suspense>
               <QuoteNotes
                 transcript={transcript}
-                onAdd={(text) => {
-                  const value = [state.drafts[key], text].filter(Boolean).join("\n\n")
-                  set("drafts", key, value)
+                onAdd={(note) => {
+                  const current = state.drafts[key] ?? emptyDraft
+                  set("drafts", key, {
+                    text: current.text,
+                    notes: [...current.notes, { ...note, id: Identifier.ascending("part") }],
+                  })
                   textarea.focus({ preventScroll: true })
-                  textarea.setSelectionRange(value.length, value.length)
                 }}
               />
             </Suspense>
           )}
         </Show>
         <div class="lite-composer-wrap">
+          <Show when={draft().notes.length ? currentKey() : undefined} keyed>
+            {(key) => (
+              <Suspense>
+                <DraftNotes
+                  notes={state.drafts[key].notes}
+                  onEdit={(id, comment) => set("drafts", key, "notes", (note) => note.id === id, "comment", comment)}
+                  onRemove={(id) => set("drafts", key, "notes", (notes) => notes.filter((note) => note.id !== id))}
+                />
+              </Suspense>
+            )}
+          </Show>
           <form
             class="lite-composer"
             onSubmit={(e) => {
@@ -867,7 +908,7 @@ function App() {
               placeholder={state.run ? "Send a follow-up to this conversation…" : "Ask a question or describe a task…"}
               ref={textarea}
               rows={2}
-              value={draft()}
+              value={draft().text}
               onInput={(e) => setDraft(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -923,7 +964,7 @@ function App() {
                   aria-label="Send"
                   title={state.run ? "Send follow-up" : "Send"}
                   type="submit"
-                  disabled={!draft().trim() || state.sending || state.resolving}
+                  disabled={!hasContent(draft()) || state.sending || state.resolving}
                 >
                   <LiteIcon name="ArrowUp" />
                 </button>
@@ -987,7 +1028,7 @@ function App() {
                                 }}
                                 onDraft={(value) => {
                                   set("panel", undefined)
-                                  setDraft([draft().trimEnd(), value].filter(Boolean).join("\n\n"))
+                                  setDraft([draft().text.trimEnd(), value].filter(Boolean).join("\n\n"))
                                   textarea?.focus()
                                 }}
                               />

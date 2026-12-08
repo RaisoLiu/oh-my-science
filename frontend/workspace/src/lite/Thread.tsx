@@ -173,6 +173,8 @@ function Messages(props: {
   )
 }
 
+type HistoryRow = SessionMessagesResponse[number] & { id: string }
+
 export default function Thread(props: {
   api: ProjectApi
   project: string
@@ -190,11 +192,11 @@ export default function Thread(props: {
   onChange: () => void
 }) {
   const [s, set] = createStore({
-    rows: [] as SessionMessagesResponse,
+    rows: [] as HistoryRow[],
     children: undefined as Session[] | undefined,
     reviews: {} as Record<string, { model: string; status: string }>,
     status: {} as Record<string, SessionStatus>,
-    details: {} as Record<string, SessionMessagesResponse>,
+    details: {} as Record<string, HistoryRow[]>,
     expanded: "",
     permissions: [] as PermissionRequest[],
     questions: [] as QuestionRequest[],
@@ -282,11 +284,11 @@ export default function Thread(props: {
     fetch: openscienceFetch,
   })
   async function historyRows(id = props.sessionID, limit = s.limit) {
-    return (
-      await (
-        await props.api.client()
-      ).session.messages({ sessionID: id, limit }, { throwOnError: true, signal: abort.signal })
-    ).data
+    const { data } = await (
+      await props.api.client()
+    ).session.messages({ sessionID: id, limit }, { throwOnError: true, signal: abort.signal })
+    // Stable row and part IDs preserve the browser's text selection across history refreshes.
+    return data.map((row) => ({ ...row, id: row.info.id }))
   }
   async function loadChildren() {
     const [children, status] = await Promise.all([
@@ -304,7 +306,7 @@ export default function Thread(props: {
   async function showDetail(id: string) {
     try {
       const rows = await historyRows(id, 36)
-      if (!abort.signal.aborted) set("details", id, reconcile(rows, { key: null }))
+      if (!abort.signal.aborted) set("details", id, reconcile(rows))
     } catch (err) {
       if (!abort.signal.aborted) set("error", failure(err))
     }
@@ -385,7 +387,7 @@ export default function Thread(props: {
     const cursor = await readState()
     const rows = await historyRows()
     if (abort.signal.aborted) return cursor
-    set("rows", reconcile(rows, { key: null }))
+    set("rows", reconcile(rows))
     set("more", rows.length === s.limit)
     set("initial", false)
     await loadChildren()
@@ -413,7 +415,7 @@ export default function Thread(props: {
         return
       const message = info as Message
       const index = s.rows.findIndex((row) => row.info.id === message.id)
-      if (index < 0) set("rows", s.rows.length, { info: message, parts: [] })
+      if (index < 0) set("rows", s.rows.length, { id: message.id, info: message, parts: [] })
       else set("rows", index, "info", message)
       return
     }
@@ -471,7 +473,7 @@ export default function Thread(props: {
         props.onChange()
         void historyRows()
           .then((rows) => {
-            if (!abort.signal.aborted) set("rows", reconcile(rows, { key: null }))
+            if (!abort.signal.aborted) set("rows", reconcile(rows))
           })
           .catch(() => undefined)
       }

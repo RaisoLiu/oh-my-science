@@ -64,3 +64,103 @@
   background: var(--green);
   color: white;
 }
+
+.lite-draft-notes {
+  position: relative;
+  margin-bottom: 4px;
+  line-height: 1;
+}
+.lite-draft-notes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--green);
+  background: var(--rail);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lite-draft-notes-toggle[aria-expanded="true"] {
+  background: #e0ebdf;
+  border-color: #a4b9a7;
+}
+.lite-draft-notes-panel {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  bottom: calc(100% + 5px);
+  width: min(360px, 100%);
+  max-height: min(22rem, 45dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 5px 20px #19372221;
+  line-height: 1.45;
+}
+.lite-draft-notes-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.lite-draft-notes-panel h2 {
+  font-size: 14px;
+}
+.lite-draft-notes-panel header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+.lite-draft-notes-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lite-draft-notes-panel li {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+}
+.lite-draft-notes-panel li + li {
+  border-top: 1px solid var(--rule);
+}
+.lite-draft-notes-panel blockquote {
+  max-height: 5.8em;
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid #9db4a3;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lite-draft-notes-panel textarea {
+  field-sizing: content;
+  min-height: 32px;
+  max-height: 7em;
+  width: 100%;
+  padding: 5px 7px;
+  resize: none;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: white;
+  font-size: 14px;
+}
+.lite-note-remove {
+  justify-self: end;
+  padding: 3px 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
