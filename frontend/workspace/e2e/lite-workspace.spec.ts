@@ -62,6 +62,15 @@ test("worker history loads only when its row opens", async ({ page }) => {
   const project = (await createSdk().global.project.create({ name: "Lite workers" })).data!
   const sdk = createSdk(project.worktree)
   const parent = (await sdk.session.create({ title: "Parallel run" })).data!
+  const other = (await sdk.session.create({ title: "Separate experiment" })).data!
+  await sdk.session.prompt(
+    {
+      sessionID: parent.id,
+      noReply: true,
+      parts: [{ type: "text", text: Array.from({ length: 60 }, (_, i) => `Observation ${i + 1}`).join("\n") }],
+    },
+    { throwOnError: true },
+  )
   const ids: string[] = []
   for (let i = 0; i < 6; i++) {
     const child = (await sdk.session.create({ parentID: parent.id, title: `Worker ${i + 1}` })).data!
@@ -71,10 +80,43 @@ test("worker history loads only when its row opens", async ({ page }) => {
   page.on("request", (req) => urls.push(new URL(req.url()).pathname))
   const histories = () => urls.filter((p) => ids.some((id) => p === "/session/" + id + "/message"))
   await page.goto(`/lite?project=${project.id}&session=${parent.id}`)
-  await expect(page.getByTestId("lite-child")).toHaveCount(6)
+  const workers = page.getByRole("main").locator("header").getByRole("button", { name: "Workers", exact: true })
+  const popover = page.getByRole("dialog", { name: "Workers", exact: true })
+  const transcript = page.getByTestId("lite-transcript")
+  await expect(workers).toBeVisible()
+  await expect(popover).toBeHidden()
+  await expect(transcript.getByTestId("lite-child")).toHaveCount(0)
+  await page.getByRole("button", { name: "Files", exact: true }).click()
+  const files = page.getByRole("complementary", { name: "Files", exact: true })
+  await expect(transcript.getByText(/Observation 60/)).toBeVisible()
+  const scroll = page.locator(".lite-scroll")
+  await scroll.evaluate((el) => {
+    el.scrollTop = 120
+  })
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(120)
+  await workers.click()
+  await expect(popover.getByTestId("lite-child")).toHaveCount(6)
+  await expect(files).toBeVisible()
   expect(histories()).toEqual([])
-  await page.getByRole("button", { name: /Worker 1$/ }).click()
+  await popover.getByRole("button", { name: /Worker 1$/ }).click()
   await expect.poll(histories).toEqual(["/session/" + ids[0] + "/message"])
+  await page.keyboard.press("Escape")
+  await expect(popover).toBeHidden()
+  await expect(workers).toBeFocused()
+  await expect(files).toBeVisible()
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(120)
+  await files.getByRole("button", { name: "Close panel" }).click()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await workers.click()
+  await expect(popover.getByRole("button", { name: /Worker 6$/ })).toBeInViewport()
+  await page.getByRole("textbox", { name: "Message", exact: true }).click()
+  await expect(popover).toBeHidden()
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.getByRole("button", { name: other.title, exact: true }).click()
+  await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible()
+  await workers.click()
+  await expect(popover).toBeVisible()
+  await expect(popover.getByTestId("lite-child")).toHaveCount(0)
 })
 
 test("project Markdown resolves inline PNG and PDF previews reach the third page", async ({ page }, info) => {
@@ -133,23 +175,25 @@ test("project Markdown resolves inline PNG and PDF previews reach the third page
     { width: 390, height: 750 },
   ]) {
     await page.setViewportSize(viewport)
-    const bar = (await header.boundingBox())!
-    for (const control of [
-      name,
-      header.getByRole("button", { name: /Files/i }),
-      header.getByRole("button", { name: "Download" }),
-      header.getByRole("button", { name: "Close panel" }),
-    ]) {
-      const box = (await control.boundingBox())!
-      expect(Math.abs(box.y + box.height / 2 - (bar.y + bar.height / 2))).toBeLessThan(3)
-      expect(box.x).toBeGreaterThanOrEqual(bar.x)
-      expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
-    }
-    const pages = (await body.boundingBox())!
-    const bottom = (await footer.boundingBox())!
-    expect(pages.y - bar.y - bar.height).toBeLessThanOrEqual(16)
-    expect(Math.abs(pages.y + pages.height - bottom.y)).toBeLessThanOrEqual(1)
-    expect(viewport.height - bottom.y - bottom.height).toBeLessThanOrEqual(18)
+    await expect(async () => {
+      const bar = (await header.boundingBox())!
+      for (const control of [
+        name,
+        header.getByRole("button", { name: /Files/i }),
+        header.getByRole("button", { name: "Download" }),
+        header.getByRole("button", { name: "Close panel" }),
+      ]) {
+        const box = (await control.boundingBox())!
+        expect(Math.abs(box.y + box.height / 2 - (bar.y + bar.height / 2))).toBeLessThan(3)
+        expect(box.x).toBeGreaterThanOrEqual(bar.x)
+        expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+      }
+      const pages = (await body.boundingBox())!
+      const bottom = (await footer.boundingBox())!
+      expect(pages.y - bar.y - bar.height).toBeLessThanOrEqual(16)
+      expect(Math.abs(pages.y + pages.height - bottom.y)).toBeLessThanOrEqual(1)
+      expect(viewport.height - bottom.y - bottom.height).toBeLessThanOrEqual(18)
+    }).toPass({ timeout: 3000 })
   }
   await page.setViewportSize({ width: 1600, height: 950 })
   await expect(viewer).not.toContainText(project.worktree)

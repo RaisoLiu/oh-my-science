@@ -20,6 +20,7 @@ import GitPullRequest from "lucide-static/icons/git-pull-request.svg?url"
 import LayoutGrid from "lucide-static/icons/layout-grid.svg?url"
 import ListChecks from "lucide-static/icons/list-checks.svg?url"
 import MessageSquare from "lucide-static/icons/message-square.svg?url"
+import Network from "lucide-static/icons/network.svg?url"
 import NotebookPen from "lucide-static/icons/notebook-pen.svg?url"
 import Orbit from "lucide-static/icons/orbit.svg?url"
 import Plus from "lucide-static/icons/plus.svg?url"
@@ -49,6 +50,7 @@ const masks = {
   LayoutGrid,
   ListChecks,
   MessageSquare,
+  Network,
   NotebookPen,
   Orbit,
   Plus,

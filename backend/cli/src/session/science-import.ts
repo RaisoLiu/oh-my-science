@@ -225,7 +225,12 @@ export namespace ScienceImport {
             info: { source: "claude-science" },
             entries: [
               ...turns,
-              { sourceID: "copy", role: "user", time: Date.now(), parts: [{ type: "text", text: note }] },
+              {
+                sourceID: "copy",
+                role: "user",
+                time: Date.now(),
+                parts: [{ type: "text", text: note, notice: "Claude Science import record" }],
+              },
             ],
           },
         })

@@ -5,6 +5,7 @@ import {
   For,
   lazy,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -30,6 +31,7 @@ import {
 } from "./api"
 const TabStrip = lazy(() => import("@/pages/session-tabs").then((m) => ({ default: m.SessionTabStrip })))
 const Thread = lazy(() => import("./Thread"))
+const QuoteNotes = lazy(() => import("./QuoteNotes"))
 import { conversationIcon } from "./conversation-icon"
 import { idleRate, type RateDisplay } from "./throughput"
 import "./lite.css"
@@ -76,6 +78,7 @@ function App() {
     drafts: {} as Record<string, string>,
     error: "",
     status: "Ready",
+    workersOpen: false,
     rate: idleRate as RateDisplay,
     sending: false,
     loading: true,
@@ -195,6 +198,9 @@ function App() {
   let transcript!: HTMLDivElement
   let shell!: HTMLDivElement
   let drawerHeading!: HTMLDivElement
+  let workersTrigger!: HTMLButtonElement
+  let workersPanel!: HTMLElement
+  let workersList!: HTMLDivElement
   let conversation!: HTMLElement
   let follow = true
   let generation = 0
@@ -474,7 +480,7 @@ function App() {
     const current = api()
     if (!current) return
     const ticket = ++fileTicket
-    set({ panel: "files", resolvingFile: true, mobileNav: false, error: "" })
+    set({ panel: "files", resolvingFile: true, mobileNav: false, workersOpen: false, error: "" })
     try {
       const response = await current.request("/file/resolve", undefined, { path, sessionID: owner })
       const file = await json<{ path: string | null; scope: "session" | "project" | null }>(response)
@@ -517,6 +523,29 @@ function App() {
   })
   createEffect(() => {
     document.title = `${session()?.title || "Research workspace"} · OpenScience Lite`
+  })
+  createEffect(on(currentKey, () => set("workersOpen", false), { defer: true }))
+  createEffect(() => {
+    if (!state.workersOpen) return
+    workersPanel.focus({ preventScroll: true })
+    function dismiss(event: Event) {
+      const path = event.composedPath()
+      if (!path.includes(workersPanel) && !path.includes(workersTrigger)) set("workersOpen", false)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      set("workersOpen", false)
+      workersTrigger.focus({ preventScroll: true })
+    }
+    document.addEventListener("pointerdown", dismiss, true)
+    document.addEventListener("focusin", dismiss)
+    document.addEventListener("keydown", escape)
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", dismiss, true)
+      document.removeEventListener("focusin", dismiss)
+      document.removeEventListener("keydown", escape)
+    })
   })
   return (
     <div
@@ -673,6 +702,34 @@ function App() {
             <b classList={{ busy: state.sending || !!state.run }} />
             {state.sending && !state.run ? "Sending" : state.status}
           </span>
+          <button
+            ref={workersTrigger}
+            type="button"
+            class="lite-workers-trigger"
+            aria-label="Workers"
+            title="Workers"
+            aria-haspopup="dialog"
+            aria-expanded={state.workersOpen}
+            aria-controls="lite-workers"
+            onClick={() => set("workersOpen", (open) => !open)}
+          >
+            <LiteIcon name="Network" />
+          </button>
+          <section
+            ref={workersPanel}
+            id="lite-workers"
+            class="lite-workers"
+            role="dialog"
+            aria-labelledby="lite-workers-title"
+            tabIndex={-1}
+            hidden={!state.workersOpen}
+          >
+            <h2 id="lite-workers-title">Workers</h2>
+            <Show when={!state.sessionID}>
+              <p class="lite-muted">No workers in this conversation.</p>
+            </Show>
+            <div ref={workersList} />
+          </section>
         </header>
         <Show when={openTabs().length > 1 || (openTabs().length && !state.sessionID)}>
           <div class="lite-session-tabs">
@@ -704,6 +761,7 @@ function App() {
         <div
           class="lite-scroll"
           ref={transcript}
+          tabIndex={-1}
           onScroll={() => {
             follow = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 90
           }}
@@ -740,6 +798,8 @@ function App() {
                   project={state.projectID}
                   directory={project()!.worktree}
                   sessionID={id}
+                  workersMount={workersList}
+                  workersOpen={state.workersOpen}
                   runMessageID={state.runMessageID}
                   active={!!state.run || state.sending}
                   onRate={(rate) => {
@@ -779,6 +839,21 @@ function App() {
             </p>
           </Show>
         </div>
+        <Show when={state.sessionID && currentKey()} keyed>
+          {(key) => (
+            <Suspense>
+              <QuoteNotes
+                transcript={transcript}
+                onAdd={(text) => {
+                  const value = [state.drafts[key], text].filter(Boolean).join("\n\n")
+                  set("drafts", key, value)
+                  textarea.focus({ preventScroll: true })
+                  textarea.setSelectionRange(value.length, value.length)
+                }}
+              />
+            </Suspense>
+          )}
+        </Show>
         <div class="lite-composer-wrap">
           <form
             class="lite-composer"

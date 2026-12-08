@@ -25,6 +25,8 @@ test("the reviewer automatically checks a completed reply and its report survive
     .getByRole("textbox", { name: "Message" })
     .fill("In calibration batch Q7, three of four samples passed. What percentage passed?")
   await page.getByRole("button", { name: "Send", exact: true }).click()
+  const workers = page.getByRole("button", { name: "Workers", exact: true })
+  await workers.click()
   const child = page.getByTestId("lite-child")
   const toggle = child.getByRole("button", { name: /Review · In calibration batch Q7/ })
   await expect(toggle).toBeVisible({ timeout: 30_000 })
@@ -35,6 +37,7 @@ test("the reviewer automatically checks a completed reply and its report survive
     child.getByText("Arithmetic correction: 3 ÷ 4 = 0.75. The pass rate was 75%.", { exact: true }),
   ).toBeVisible({ timeout: 30_000 })
   await page.reload()
+  await workers.click()
   await expect(child).toHaveCount(1)
   await toggle.click()
   await expect(

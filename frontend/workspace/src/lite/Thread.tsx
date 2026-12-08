@@ -1,9 +1,10 @@
 import { createEffect, createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid-js"
 import { taskPhase, writtenFiles, type TaskPhase } from "@synsci/ui/tool-display"
 import { workspaceReceiptPath } from "@/utils/markdown-assets"
-import { isContinuationCarrier } from "@synsci/ui/session-turn-carrier"
+import { isContinuationCarrier, wakeLabel } from "@synsci/ui/session-turn-carrier"
 import { retry } from "@synsci/util/retry"
 import { createStore, produce, reconcile } from "solid-js/store"
+import { Portal } from "solid-js/web"
 import { createOpenScienceRuntime, RuntimeEventCursorError } from "@synsci/sdk/v2/runtime"
 import type {
   Message,
@@ -42,8 +43,23 @@ const phases: Record<TaskPhase, string> = {
   completed: "Completed",
 }
 
+function importRecord(row: SessionMessagesResponse[number]) {
+  if (row.info.role !== "user" || row.info.model.providerID !== "claude-science" || row.parts.length !== 1) return
+  const part = row.parts[0]
+  if (part.type !== "text" || part.ignored) return
+  const label = "Claude Science import record"
+  // Older imports stored the generated receipt as an unmarked text part.
+  if (
+    wakeLabel(part) === label ||
+    /^Claude Science import record\n(?:Original conversation JSON: claude-science\/|Copied files: \d+\.)/.test(
+      part.text,
+    )
+  )
+    return part.text.slice(label.length).trimStart()
+}
+
 function Messages(props: {
-  reviewer?: boolean
+  worker?: "Reviewer" | "Worker"
   rows: SessionMessagesResponse
   activeReplyID?: string
   sample?: { messageID: string; time: number }
@@ -63,64 +79,83 @@ function Messages(props: {
       <For
         each={props.rows.filter(
           (row) =>
-            (!props.reviewer || row.info.role === "assistant") &&
-            shown(row) &&
-            (row.parts.some((part) => part.type === "text" && !part.ignored && !part.synthetic && part.text.trim()) ||
-              (row.info.role === "assistant" && row.info.error)),
+            (props.worker !== "Reviewer" || row.info.role === "assistant") &&
+            (importRecord(row) ||
+              (shown(row) &&
+                (row.parts.some(
+                  (part) => part.type === "text" && !part.ignored && !part.synthetic && part.text.trim(),
+                ) ||
+                  (row.info.role === "assistant" && row.info.error)))),
         )}
       >
-        {(row) => (
-          <article class="lite-turn" data-role={row.info.role}>
-            <div class="lite-avatar" aria-hidden="true">
-              {row.info.role === "assistant" ? <img src="/synthetic-sciences.svg" alt="" /> : "Y"}
-            </div>
-            <div class="lite-turn-body">
-              <header>
-                <strong>{row.info.role === "user" ? "You" : props.reviewer ? "Reviewer" : "OpenScience"}</strong>
-                <time>{clock(row.info.time.created)}</time>
-                <Show
-                  when={
-                    row.info.role === "assistant" &&
-                    replyRate({
-                      info: row.info,
-                      parts: row.parts,
-                      active: row.info.id === props.activeReplyID,
-                      sampledAt: props.sample?.messageID === row.info.id ? props.sample.time : undefined,
-                    })
-                  }
+        {(row) => {
+          const record = importRecord(row)
+          if (record)
+            return (
+              <details class="lite-muted">
+                <summary>Claude Science import record</summary>
+                <p class="lite-user-text">{record}</p>
+              </details>
+            )
+          const author = () => {
+            if (row.info.role === "user") return props.worker ? "Worker input" : "Your message"
+            return props.worker ?? "Assistant reply"
+          }
+          const rate = () => {
+            if (row.info.role !== "assistant") return
+            const value = replyRate({
+              info: row.info,
+              parts: row.parts,
+              active: row.info.id === props.activeReplyID,
+              sampledAt: props.sample?.messageID === row.info.id ? props.sample.time : undefined,
+            })
+            if (value.kind === "measured" || value.kind === "average" || value.kind === "estimate") return value
+          }
+          return (
+            <article
+              class="lite-turn"
+              classList={{ "lite-user-message": row.info.role === "user" && !props.worker }}
+              data-role={row.info.role}
+              aria-label={author()}
+              title={clock(row.info.time.created)}
+            >
+              <div class="lite-turn-body">
+                <Show when={props.worker}>
+                  <small class="lite-worker-author">{author()}</small>
+                </Show>
+                <For
+                  each={row.parts.filter(
+                    (p): p is Extract<Part, { type: "text" }> => p.type === "text" && !p.ignored && !p.synthetic,
+                  )}
                 >
-                  {(rate) => (
-                    <small class="lite-turn-rate" title={rate().title}>
-                      {rate().text}
+                  {(part) => (
+                    <Show when={row.info.role === "assistant"} fallback={<p class="lite-user-text">{part.text}</p>}>
+                      <Suspense fallback={<p class="lite-user-text">{part.text}</p>}>
+                        <Markdown
+                          text={part.text}
+                          request={props.api.request}
+                          directory={props.directory}
+                          sessionID={props.sessionID}
+                          onFile={(path) => props.onFile(path, props.sessionID)}
+                        />
+                      </Suspense>
+                    </Show>
+                  )}
+                </For>
+                <Show when={row.info.role === "assistant" && row.info.error}>
+                  {(err) => <p class="lite-warning">{failure(err())}</p>}
+                </Show>
+                <Show when={rate()}>
+                  {(value) => (
+                    <small class="lite-turn-rate" title={value().title}>
+                      {value().text}
                     </small>
                   )}
                 </Show>
-              </header>
-              <For
-                each={row.parts.filter(
-                  (p): p is Extract<Part, { type: "text" }> => p.type === "text" && !p.ignored && !p.synthetic,
-                )}
-              >
-                {(part) => (
-                  <Show when={row.info.role === "assistant"} fallback={<p class="lite-user-text">{part.text}</p>}>
-                    <Suspense fallback={<p class="lite-user-text">{part.text}</p>}>
-                      <Markdown
-                        text={part.text}
-                        request={props.api.request}
-                        directory={props.directory}
-                        sessionID={props.sessionID}
-                        onFile={(path) => props.onFile(path, props.sessionID)}
-                      />
-                    </Suspense>
-                  </Show>
-                )}
-              </For>
-              <Show when={row.info.role === "assistant" && row.info.error}>
-                {(err) => <p class="lite-warning">{failure(err())}</p>}
-              </Show>
-            </div>
-          </article>
-        )}
+              </div>
+            </article>
+          )
+        }}
       </For>
       <Show when={outputs().length}>
         <section class="lite-outputs" aria-label="Files written">
@@ -143,6 +178,8 @@ export default function Thread(props: {
   project: string
   directory: string
   sessionID: string
+  workersMount: HTMLDivElement
+  workersOpen: boolean
   onFile: (path: string, ownerSession: string) => void
   runMessageID: string
   active: boolean
@@ -154,7 +191,7 @@ export default function Thread(props: {
 }) {
   const [s, set] = createStore({
     rows: [] as SessionMessagesResponse,
-    children: [] as Session[],
+    children: undefined as Session[] | undefined,
     reviews: {} as Record<string, { model: string; status: string }>,
     status: {} as Record<string, SessionStatus>,
     details: {} as Record<string, SessionMessagesResponse>,
@@ -262,7 +299,7 @@ export default function Thread(props: {
     if (abort.signal.aborted) return
     set("children", reconcile(children.data))
     set("status", reconcile(status.data))
-    if (s.expanded) await showDetail(s.expanded)
+    if (props.workersOpen && s.expanded) await showDetail(s.expanded)
   }
   async function showDetail(id: string) {
     try {
@@ -272,12 +309,15 @@ export default function Thread(props: {
       if (!abort.signal.aborted) set("error", failure(err))
     }
   }
+  createEffect(() => {
+    if (props.workersOpen && s.expanded) void showDetail(s.expanded)
+  })
   const loadingOwners = new Set<string>()
   async function loadDecisionOwner(id: string) {
     if (
       id === props.sessionID ||
       s.decisionOwners[id] ||
-      s.children.some((child) => child.id === id) ||
+      s.children?.some((child) => child.id === id) ||
       loadingOwners.has(id)
     )
       return
@@ -521,90 +561,86 @@ export default function Thread(props: {
         directory={props.directory}
         onFile={props.onFile}
       />
-      <Show when={s.children.length}>
-        <section class="lite-workers">
-          <h3>
-            Workers <span>{s.children.length}</span>
-          </h3>
-          <For each={s.children}>
-            {(child) => (
-              <div class="lite-worker" data-testid="lite-child">
-                <div class="lite-worker-line">
-                  <button
-                    aria-expanded={s.expanded === child.id}
-                    onClick={() => {
-                      set("expanded", s.expanded === child.id ? "" : child.id)
-                      if (s.expanded) void showDetail(child.id)
-                    }}
-                  >
-                    <span aria-hidden="true">{s.expanded === child.id ? "⌄" : "›"}</span> {child.title}
-                  </button>
-                  <Show when={recordedWorkers().get(child.id)?.model}>
-                    {(label) => (
-                      <small class="lite-worker-model" title={label()}>
-                        {label()}
-                      </small>
-                    )}
-                  </Show>
-                  <small>
-                    {s.status[child.id]?.type === "busy"
-                      ? "Running"
-                      : s.status[child.id]?.type === "retry"
-                        ? "Retrying"
-                        : recordedWorkers().get(child.id)?.status || "Idle"}
-                  </small>
-                  <Show when={s.status[child.id] && s.status[child.id]?.type !== "idle"}>
+      <Portal mount={props.workersMount}>
+        <Show when={props.workersOpen}>
+          <Show when={s.children} fallback={<p class="lite-muted">{s.error || "Loading workers…"}</p>}>
+            <For each={s.children} fallback={<p class="lite-muted">No workers in this conversation.</p>}>
+              {(child) => (
+                <div class="lite-worker" data-testid="lite-child">
+                  <div class="lite-worker-line">
                     <button
-                      onClick={() =>
-                        void props.api
-                          .client()
-                          .then((client) => client.session.abort({ sessionID: child.id }, { throwOnError: true }))
-                          .then(loadChildren)
-                          .catch((err) => set("error", failure(err)))
-                      }
+                      aria-expanded={s.expanded === child.id}
+                      onClick={() => set("expanded", s.expanded === child.id ? "" : child.id)}
                     >
-                      Stop
+                      <span aria-hidden="true">{s.expanded === child.id ? "⌄" : "›"}</span> {child.title}
                     </button>
+                    <Show when={recordedWorkers().get(child.id)?.model}>
+                      {(label) => (
+                        <small class="lite-worker-model" title={label()}>
+                          {label()}
+                        </small>
+                      )}
+                    </Show>
+                    <small>
+                      {s.status[child.id]?.type === "busy"
+                        ? "Running"
+                        : s.status[child.id]?.type === "retry"
+                          ? "Retrying"
+                          : recordedWorkers().get(child.id)?.status || "Idle"}
+                    </small>
+                    <Show when={s.status[child.id] && s.status[child.id]?.type !== "idle"}>
+                      <button
+                        onClick={() =>
+                          void props.api
+                            .client()
+                            .then((client) => client.session.abort({ sessionID: child.id }, { throwOnError: true }))
+                            .then(loadChildren)
+                            .catch((err) => set("error", failure(err)))
+                        }
+                      >
+                        Stop
+                      </button>
+                    </Show>
+                  </div>
+                  <Show when={s.expanded === child.id}>
+                    <Messages
+                      worker={s.reviews[child.id] ? "Reviewer" : "Worker"}
+                      rows={s.details[child.id] ?? []}
+                      api={props.api}
+                      sessionID={child.id}
+                      directory={props.directory}
+                      onFile={props.onFile}
+                    />
+                    <Show when={s.reviews[child.id] && s.details[child.id]?.length}>
+                      <details class="lite-review-input">
+                        <summary>Review input</summary>
+                        <For each={s.details[child.id]?.filter((row) => row.info.role === "user")}>
+                          {(row) => (
+                            <For each={row.parts}>
+                              {(part) => (
+                                <Show when={part.type === "text" && !part.ignored && !part.synthetic && part.text}>
+                                  {(text) => <pre>{text()}</pre>}
+                                </Show>
+                              )}
+                            </For>
+                          )}
+                        </For>
+                      </details>
+                    </Show>
                   </Show>
                 </div>
-                <Show when={s.expanded === child.id}>
-                  <Messages
-                    reviewer={!!s.reviews[child.id]}
-                    rows={s.details[child.id] ?? []}
-                    api={props.api}
-                    sessionID={child.id}
-                    directory={props.directory}
-                    onFile={props.onFile}
-                  />
-                  <Show when={s.reviews[child.id] && s.details[child.id]?.length}>
-                    <details class="lite-review-input">
-                      <summary>Review input</summary>
-                      <For each={s.details[child.id]?.filter((row) => row.info.role === "user")}>
-                        {(row) => (
-                          <For each={row.parts}>
-                            {(part) => (
-                              <Show when={part.type === "text" && !part.ignored && !part.synthetic && part.text}>
-                                {(text) => <pre>{text()}</pre>}
-                              </Show>
-                            )}
-                          </For>
-                        )}
-                      </For>
-                    </details>
-                  </Show>
-                </Show>
-              </div>
-            )}
-          </For>
-        </section>
-      </Show>
+              )}
+            </For>
+          </Show>
+        </Show>
+      </Portal>
       <PendingDecisions
         permissions={s.permissions}
         questions={s.questions}
         owner={(id) =>
           id === props.sessionID
             ? "Main conversation"
-            : "Worker · " + (s.children.find((c) => c.id === id)?.title ?? s.decisionOwners[id] ?? id)
+            : "Worker · " + (s.children?.find((c) => c.id === id)?.title ?? s.decisionOwners[id] ?? id)
         }
         decide={(input) => runtime.decide(input)}
         refresh={readState}

@@ -31,6 +31,11 @@ test("a selected Claude Science export becomes a local chat with browsable files
           messages: [
             { role: "user", content: "What did we measure?" },
             { role: "assistant", content: "The period was 1.8 seconds." },
+            { role: "user", content: "How long would ten swings take at that rate?" },
+            {
+              role: "assistant",
+              content: "About **18 seconds** for ten full swings, assuming the period stays constant.",
+            },
           ],
         }),
       ),
@@ -42,10 +47,30 @@ test("a selected Claude Science export becomes a local chat with browsable files
       .getByLabel("Additional research files")
       .setInputFiles({ name: "readings.csv", mimeType: "text/csv", buffer: Buffer.from("period\n1.8\n") })
     await panel.getByRole("button", { name: "Copy to project" }).click()
-    await expect(panel.getByRole("status")).toContainText("Messages: 2 · Files: 2")
+    await expect(panel.getByRole("status")).toContainText("Messages: 4 · Files: 2")
     await page.screenshot({ path: info.outputPath("lite-science-import.png") })
     await panel.getByRole("button", { name: "Continue research" }).click()
-    await expect(page.getByTestId("lite-transcript")).toContainText("The period was 1.8 seconds.")
+    const transcript = page.getByTestId("lite-transcript")
+    await expect(transcript).toContainText("The period was 1.8 seconds.")
+    await expect(transcript.locator("strong").filter({ hasText: "18 seconds" })).toBeVisible()
+    await expect(transcript.getByText("OpenScience", { exact: true })).toHaveCount(0)
+    await expect(transcript.getByText("You", { exact: true })).toHaveCount(0)
+    await expect(transcript.getByRole("article", { name: "Your message" }).first()).toHaveCSS(
+      "border-top-style",
+      "solid",
+    )
+    await expect(transcript.getByRole("article", { name: "Assistant reply" }).first()).toHaveCSS(
+      "border-top-width",
+      "0px",
+    )
+    await expect(transcript.getByRole("article", { name: "Your message" })).toHaveCount(2)
+    const ink = await transcript.evaluate((el) => getComputedStyle(el).color)
+    await expect(transcript.getByText("The period was 1.8 seconds.", { exact: true })).toHaveCSS("color", ink)
+    const receipt = transcript.getByText("Claude Science import record", { exact: true })
+    await receipt.click()
+    await expect(transcript.getByText(/Copied files: 2/)).toBeVisible()
+    await receipt.click()
+    await page.screenshot({ path: info.outputPath("lite-compact-conversation.png"), animations: "disabled" })
     await page.getByRole("button", { name: "Files", exact: true }).click()
     await page.getByRole("button", { name: "Conversation artifacts", exact: true }).click()
     for (const name of ["claude-science", "artifacts", "report.md"])

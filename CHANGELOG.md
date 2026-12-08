@@ -8,6 +8,10 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Select a passage in a Lite reply and choose **Add note**. Collect quotes and comments in the conversation draft and send them together.
+
+- Lite outlines sent messages and displays replies without a repeated author header. Worker history opens from the icon beside the conversation status.
+
 - Lite puts the conversation title in the top bar and project access inside the composer. File previews use one header, with PDF page and zoom controls below the document.
 
 - Lite PDF previews fill the available height. Files shows the filename and offers a **Download** button for the original file.

@@ -1,0 +1,66 @@
+.lite-quote-popover {
+  position: fixed;
+  z-index: 8;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 5px 20px #19372221;
+}
+.lite-quote-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 550;
+}
+.lite-quote-editor {
+  display: grid;
+  gap: 10px;
+  width: min(320px, calc(100vw - 20px));
+  padding: 14px;
+}
+.lite-quote-editor h2 {
+  font-size: 15px;
+}
+.lite-quote-editor blockquote {
+  max-height: 4.65em;
+  overflow: auto;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid #9db4a3;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lite-quote-editor label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.lite-quote-editor textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: white;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.lite-quote-editor footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.lite-quote-editor button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.lite-quote-editor .lite-quote-save {
+  background: var(--green);
+  color: white;
+}

@@ -39,6 +39,7 @@ test("a reviewer runs with its own effort and the browser verifies its frozen te
       { timeout: 30_000 },
     )
     .toBe(true)
+  await page.getByRole("button", { name: "Workers", exact: true }).click()
   await expect(page.getByTestId("lite-child")).toContainText("echo · high")
   await expect(page.getByTestId("lite-child")).toContainText("Completed")
   await openRoles.click()

@@ -1,5 +1,11 @@
 # OpenScience Lite 實測紀錄
 
+## 對話與 Workers 紀錄
+
+使用者訊息有外框，模型直接顯示回答。點狀態旁的 Workers 圖示可查看任務紀錄、展開審核結果，再回到原來的閱讀位置。[對話截圖](lite-compact-conversation.png) · [Workers 展開截圖](automatic-review.png)
+
+在兩則回覆中各反白一段文字並加上意見，兩組引文與意見會留在同一份草稿。測試確認按下 **Send** 後，對話只新增一則使用者訊息。[反白加註截圖](lite-quote-notes.png)
+
 ## PDF 預覽與下載
 
 桌面與手機共用單列的檔案操作。瀏覽器測試確認 PDF 預覽填滿標題列至底部翻頁列之間的空間，並能縮放、翻到第三頁。對話標題在頂端，YOLO 選單在訊息輸入框內。測試從 Markdown 開啟指向主機絕對路徑的 PDF，檢查畫面和工具提示，並逐位元組比對下載檔案與原檔。[PDF 預覽實測截圖](pdf-files-download.png)
