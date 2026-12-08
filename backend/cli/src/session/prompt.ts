@@ -244,7 +244,11 @@ export namespace SessionPrompt {
       current.clear()
     },
   )
-  const admission = new AsyncLocalStorage<{ sessionID: string; controller: AbortController }>()
+  const admission = new AsyncLocalStorage<{
+    sessionID: string
+    controller: AbortController
+    onLoopStart?: () => Promise<void>
+  }>()
 
   function preparation(sessionID: string) {
     const current = admission.getStore()
@@ -368,7 +372,12 @@ export namespace SessionPrompt {
   /** Reserve cancellation ownership before any asynchronous prompt preparation.
    * The eventual loop reuses this controller, so an abort waiting on durable
    * coordination cannot miss the handoff or cancel a replacement request. */
-  export async function withCancellation<T>(sessionID: string, action: () => Promise<T>, signal?: AbortSignal) {
+  export async function withCancellation<T>(
+    sessionID: string,
+    action: () => Promise<T>,
+    signal?: AbortSignal,
+    onLoopStart?: () => Promise<void>,
+  ) {
     signal?.throwIfAborted()
     assertNotBusy(sessionID)
     const controller = new AbortController()
@@ -376,7 +385,7 @@ export namespace SessionPrompt {
     processActive.add(activityKey(sessionID))
     const stop = () => cancel(sessionID, controller.signal, signal?.reason)
     signal?.addEventListener("abort", stop, { once: true })
-    return await admission.run({ sessionID, controller }, async () => {
+    return await admission.run({ sessionID, controller, onLoopStart }, async () => {
       try {
         return await cancellable(controller.signal, action)
       } finally {
@@ -2249,6 +2258,11 @@ export namespace SessionPrompt {
     return await lease.during(async () => {
       abort.throwIfAborted()
       try {
+        const turn = admission.getStore()
+        if (turn?.sessionID === sessionID && turn.onLoopStart) {
+          await turn.onLoopStart()
+          abort.throwIfAborted()
+        }
         return await execute(sessionID, session, abort)
       } finally {
         // Streaming deltas are intentionally coalesced in-process. Do not

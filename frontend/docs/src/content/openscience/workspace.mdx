@@ -22,6 +22,8 @@ Open **Workbench** for the terminal, compute, files and results, browser referen
 
 Choose **YOLO** under **Project access** to apply full access to the current project immediately. Select **Ask every time** to restore prompts. Workspace trust, administrator policy, and explicit paid-compute grants still apply.
 
+While a reply is running, type a follow-up and press **Enter** or use the send button. The model picks up the new message on its next step in the same conversation. Use **Shift + Enter** for a new line. **Stop** cancels the active run.
+
 The composer shows **token/s** beside the model. During a reply, **est.** marks a text-based estimate. The final provider rate uses output tokens divided by time spent on model requests, including the wait for the first token. **avg.** marks a rate calculated over the entire reply when only that duration is recorded. A dash means the speed is unavailable. Hover over the rate for details.
 
 In **Roles → Reviewer**, enable **Automatically review completed replies** and select **Save settings**. Each subsequent successful main reply in the project starts a read-only review. Open its worker in the conversation to read the findings.
@@ -29,7 +31,7 @@ In **Roles → Reviewer**, enable **Automatically review completed replies** and
 - Open **Roles** to choose a model and reasoning level for the main conversation, reviewer, and each named worker. Expand **Add model connection** for ChatGPT device sign-in or an OpenAI-compatible local endpoint such as `http://localhost:11434/v1`. The server contacts that address. Select a model returned by the endpoint, save the role, and send a new message. Available reasoning levels depend on the model.
 - Give a worker a name, choose read or write access, and assign a task. A Git writer works on its own branch and checkout. A writer in a project without Git uses its own session scratch directory. A reviewer receives a frozen copy of the selected text, file, or Git changes. Check its version again after editing the source.
 - Open **Skills and rules** to see the instruction sources in prompt order and register a local skill directory for the project or your account. For pstack installed under Codex, use `~/.codex/skills/pstack/skills`. Select the skills you want in each role's settings.
-- Open **Files** for project or session files. Markdown resolves image links relative to the document. Open a PNG directly or page through a PDF. File access follows the project's existing grants.
+- Open **Files** for project or session files. On desktop, drag the divider to give the conversation or preview more space. You can also focus the divider and use the arrow keys. The split adapts to the window and remembers your preference. Double-click the divider to restore the default proportions. On a phone, the preview uses the full width. Markdown resolves image links relative to the document. Open a PNG directly or page through a PDF. File access follows the project's existing grants.
 - Open **GitHub** to inspect local changes, create a branch, or commit. Connect the repository's GitHub App for issues, checks, push, and draft pull requests. Review the destination branch and commit before confirming publication.
 
 ### Set the context window for a local Ollama model

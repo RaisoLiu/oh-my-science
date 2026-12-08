@@ -56,6 +56,7 @@ const toolIcons = {
   github: "GitPullRequest",
 } satisfies Record<(typeof toolPanels)[number], LiteIconName>
 const Files = lazy(() => import("./Files"))
+const FilesDivider = lazy(() => import("./FilesDivider"))
 const RoleSettings = lazy(() => import("./RoleSettings"))
 const Rules = lazy(() => import("./RulesPanel"))
 const GitHub = lazy(() => import("./GithubPanel"))
@@ -91,6 +92,7 @@ function App() {
     creating: false,
     submitAfterCreate: false,
     fileScope: "project" as "project" | "session",
+    filesWidth: 0,
     fileOwner: undefined as string | undefined,
     resolvingFile: false,
     panel: undefined as Panel | undefined,
@@ -190,6 +192,8 @@ function App() {
   }
   let textarea!: HTMLTextAreaElement
   let transcript!: HTMLDivElement
+  let shell!: HTMLDivElement
+  let conversation!: HTMLElement
   let follow = true
   let generation = 0
   let navigation = 0
@@ -353,7 +357,7 @@ function App() {
   async function send() {
     const text = draft().trim()
     const a = api()
-    if (!text || state.resolving || state.sending || state.run) return
+    if (!text || state.resolving || state.sending) return
     if (!a) {
       set({ submitAfterCreate: true, projectForm: true })
       return
@@ -362,6 +366,7 @@ function App() {
     const pid = state.projectID
     const key = currentKey()
     const initial = state.sessionID
+    const activeRun = state.run
     const originalKey = pendingKey(pid, initial)
     const saved = getPending(originalKey)
     const attempt =
@@ -374,10 +379,8 @@ function App() {
     putPending(canonicalKey, attempt)
     set({
       sending: true,
-      runMessageID: attempt.messageID,
-      phase: "Thinking",
+      ...(!activeRun && { runMessageID: attempt.messageID, phase: "Thinking", status: "Sending" }),
       error: "",
-      status: "Sending",
       ack: text,
     })
     try {
@@ -415,7 +418,10 @@ function App() {
       if ((state.drafts[key] ?? "").trim() === text) set("drafts", key, "")
       if ((state.drafts[pid + ":" + id] ?? "").trim() === text) set("drafts", pid + ":" + id, "")
       if (pid === state.projectID && id === state.sessionID) {
-        set({ run: receipt.runID, runMessageID: attempt.messageID, status: "Queued", ack: "" })
+        set("ack", "")
+        if (receipt.runID !== activeRun) {
+          set({ run: receipt.runID, runMessageID: attempt.messageID, status: "Queued" })
+        }
         void a
           .client()
           .then((client) => client.runtime.snapshot({ sessionID: id }, { throwOnError: true }))
@@ -438,8 +444,8 @@ function App() {
       }
     } catch (err) {
       if (route === navigation && pid === state.projectID) {
-        set({ error: failure(err), status: "Delivery unconfirmed", ack: "" })
-        if (state.sessionID === id) set("drafts", currentKey(), text)
+        set({ error: failure(err), ...(!state.run && { status: "Delivery unconfirmed" }), ack: "" })
+        if (!initial && state.sessionID === id && !draft()) setDraft(text)
       }
     } finally {
       set("sending", false)
@@ -512,7 +518,11 @@ function App() {
   })
   return (
     <div
+      ref={shell}
       class="lite-shell"
+      style={{
+        "--lite-files-width": state.panel === "files" && state.filesWidth ? state.filesWidth + "px" : undefined,
+      }}
       classList={{
         "panel-open": !!state.panel,
         "nav-open": state.mobileNav,
@@ -644,7 +654,7 @@ function App() {
           </button>
         </footer>
       </aside>
-      <main class="lite-main">
+      <main ref={conversation} class="lite-main" id="lite-conversation">
         <div class="lite-top">
           <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="Open navigation">
             ☰
@@ -655,7 +665,7 @@ function App() {
           </span>
           <span class="lite-state" data-testid="lite-status" role="status">
             <b classList={{ busy: state.sending || !!state.run }} />
-            {state.sending ? "Sending" : state.status}
+            {state.sending && !state.run ? "Sending" : state.status}
           </span>
         </div>
         <Show when={openTabs().length > 1 || (openTabs().length && !state.sessionID)}>
@@ -758,13 +768,13 @@ function App() {
             </Show>
           </Show>
           <Show when={state.run || (state.sending && state.ack)}>
-            <div class="lite-activity" role="status" data-phase={state.sending ? "Sending" : state.phase}>
+            <div class="lite-activity" role="status" data-phase={state.run ? state.phase : "Sending"}>
               <span class="lite-activity-icon" aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </span>
-              {state.sending ? "Sending" : state.status === "Stopping" ? "Stopping" : state.phase}
+              {!state.run ? "Sending" : state.status === "Stopping" ? "Stopping" : state.phase}
             </div>
           </Show>
           <Show when={state.ack}>
@@ -783,7 +793,7 @@ function App() {
           >
             <textarea
               aria-label="Message"
-              placeholder="Ask a question or describe a task…"
+              placeholder={state.run ? "Send a follow-up to this conversation…" : "Ask a question or describe a task…"}
               ref={textarea}
               rows={2}
               value={draft()}
@@ -813,23 +823,28 @@ function App() {
                 {state.rate.text}
               </span>
               <span class="lite-shortcut-hint">Shift + Enter for a new line</span>
-              <Show
-                when={state.run && !state.sending}
-                fallback={
+              <div class="lite-send-actions">
+                <Show when={state.run}>
                   <button
-                    class="lite-send"
-                    aria-label="Send"
-                    type="submit"
-                    disabled={!draft().trim() || state.sending || state.resolving}
+                    type="button"
+                    class="lite-stop"
+                    aria-label="Stop"
+                    title="Stop response"
+                    onClick={() => void stop()}
                   >
-                    <LiteIcon name="ArrowUp" />
+                    ■
                   </button>
-                }
-              >
-                <button type="button" class="lite-send" aria-label="Stop" onClick={() => void stop()}>
-                  ■
+                </Show>
+                <button
+                  class="lite-send"
+                  aria-label="Send"
+                  title={state.run ? "Send follow-up" : "Send"}
+                  type="submit"
+                  disabled={!draft().trim() || state.sending || state.resolving}
+                >
+                  <LiteIcon name="ArrowUp" />
                 </button>
-              </Show>
+              </div>
             </div>
           </form>
           <Show when={api()}>
@@ -843,7 +858,16 @@ function App() {
       </main>
       <Show when={state.panel}>
         {(panel) => (
-          <aside class="lite-drawer" aria-label={panels[panel()]}>
+          <aside
+            class="lite-drawer"
+            id={panel() === "files" ? "lite-files-viewer" : undefined}
+            aria-label={panels[panel()]}
+          >
+            <Show when={panel() === "files"}>
+              <Suspense>
+                <FilesDivider shell={shell} conversation={conversation} onWidth={(width) => set("filesWidth", width)} />
+              </Suspense>
+            </Show>
             <header>
               <h2>{panels[panel()]}</h2>
               <button

@@ -81,6 +81,9 @@ export namespace RuntimeRuns {
     run: Run,
     fingerprint: z.string(),
     profileSystem: z.string().optional(),
+    joinedMessageID: Identifier.schema("message").optional(),
+    // While the lead prepares its first message, retain follow-up receipt IDs in arrival order.
+    preparingJoins: z.array(RunID).optional(),
     input: Input,
     agent: z.string(),
     owner: z.object({ pid: z.number().int().positive(), identity: z.string() }),
@@ -118,8 +121,21 @@ export namespace RuntimeRuns {
     return [...prefix(sessionID), RunID.parse(runID)]
   }
 
+  function admissionLease(sessionID: string) {
+    return FileLease.acquire(
+      path.join(Global.Path.data, "runtime-admission", digest(Instance.project.id + "\0" + sessionID)),
+    )
+  }
+
   async function read(sessionID: string, runID: string) {
     return Record.parse(await Storage.read(key(sessionID, runID)))
+  }
+
+  function find(sessionID: string, runID: string) {
+    return read(sessionID, runID).catch((error) => {
+      if (Storage.NotFoundError.isInstance(error)) return
+      throw error
+    })
   }
 
   function finished(run: Run) {
@@ -212,6 +228,46 @@ export namespace RuntimeRuns {
       .sort((a, b) => a.acceptedAt - b.acceptedAt || a.runID.localeCompare(b.runID))
   }
 
+  async function append(input: Input, agent: string, profileSystem?: string) {
+    const existing = input.messageID
+      ? await MessageV2.get({ sessionID: input.sessionID, messageID: input.messageID }).catch((error) => {
+          if (Storage.NotFoundError.isInstance(error)) return
+          throw error
+        })
+      : undefined
+    const { requestID: _, message, effort: _effort, ...rest } = input
+    return (
+      existing ??
+      (await SessionPrompt.prompt({
+        ...rest,
+        agent,
+        noReply: true,
+        system: profileSystem,
+        parts: input.parts ?? [{ type: "text", text: message! }],
+      }))
+    )
+  }
+
+  async function flushPreparingJoins(run: Run) {
+    while (true) {
+      let batch: string[] = []
+      {
+        await using lease = await admissionLease(run.sessionID)
+        await Storage.update<Record>(key(run.sessionID, run.runID), (record) => {
+          batch = record.preparingJoins ?? []
+          if (batch.length) record.preparingJoins = []
+          else delete record.preparingJoins
+        })
+      }
+      if (!batch.length) return
+      for (const id of batch) {
+        // Admission writes the queue position before the receipt; a missing receipt was never acknowledged.
+        const queued = await find(run.sessionID, id)
+        if (queued) await append(queued.input, queued.agent, queued.profileSystem)
+      }
+    }
+  }
+
   /** Admission and exact retry reconciliation are serialized across local
    * server processes. The receipt is durable before any model work starts.
    * A crash in the admission/execution gap is interrupted, never auto-retried. */
@@ -221,15 +277,12 @@ export namespace RuntimeRuns {
     const identity = input.requestID ?? input.messageID
     const fingerprint = digest(JSON.stringify(ordered({ ...input, requestID: undefined, agent })))
     const runID = identity ? "run_" + digest(input.sessionID + "\0" + identity) : Identifier.ascending("runtime")
-    const lock = path.join(Global.Path.data, "runtime-admission", digest(Instance.project.id + "\0" + input.sessionID))
-    await using lease = await FileLease.acquire(lock)
-    const prior = await read(input.sessionID, runID).catch((error) => {
-      if (Storage.NotFoundError.isInstance(error)) return
-      throw error
-    })
+    await using lease = await admissionLease(input.sessionID)
+    const prior = await find(input.sessionID, runID)
     if (prior) {
       if (prior.fingerprint !== fingerprint) throw new ConflictError()
-      return { run: await reconcile(prior), replayed: true }
+      const canonical = prior.run.runID === runID ? prior : await read(input.sessionID, prior.run.runID)
+      return { run: await reconcile(canonical), replayed: true }
     }
     let profileSystem: string | undefined
     if (input.lite) {
@@ -260,27 +313,20 @@ export namespace RuntimeRuns {
       // newest user message on its next step and answers both, so the reply
       // stays one run and Enter never has to mean Stop. Idempotent on the
       // message id a retry reuses.
-      const current = active
-        ? await read(input.sessionID, active).catch((error) => {
-            if (Storage.NotFoundError.isInstance(error)) return
-            throw error
-          })
-        : undefined
+      const current = active ? await find(input.sessionID, active) : undefined
       if (!current || finished(current.run)) throw new RuntimeEvents.ActiveRunError(input.sessionID)
-      const existing = input.messageID
-        ? await MessageV2.get({ sessionID: input.sessionID, messageID: input.messageID }).catch((error) => {
-            if (Storage.NotFoundError.isInstance(error)) return
-            throw error
-          })
-        : undefined
-      if (!existing) {
-        const { requestID: _, message, effort: _effort, ...rest } = input
-        await SessionPrompt.prompt({
-          ...rest,
-          agent,
-          noReply: true,
-          system: profileSystem,
-          parts: input.parts ?? [{ type: "text", text: message! }],
+      if (!(await RuntimeEvents.acceptsContinuation(input.sessionID, current.run.runID)))
+        throw new RuntimeEvents.ActiveRunError(input.sessionID)
+      const preparing = current.preparingJoins
+      if (preparing) {
+        await Storage.update<Record>(key(input.sessionID, current.run.runID), (record) => {
+          if (!preparing.includes(runID)) record.preparingJoins = [...preparing, runID]
+        })
+      } else {
+        const joined = await append(input, agent, profileSystem)
+        await Storage.update<Record>(key(input.sessionID, current.run.runID), (record) => {
+          if (!record.joinedMessageID || record.joinedMessageID < joined.info.id)
+            record.joinedMessageID = joined.info.id
         })
       }
       // The follow-up's own receipt points at the run it joined, so an exact
@@ -330,6 +376,7 @@ export namespace RuntimeRuns {
       agent,
       profileSystem,
       owner: { pid: process.pid, identity: owner },
+      preparingJoins: [],
     } satisfies Record)
     await RuntimeEvents.begin({
       sessionID: input.sessionID,
@@ -349,48 +396,72 @@ export namespace RuntimeRuns {
 
   async function execute(run: Run) {
     const local = executions()
+    function startLoop(action: () => Promise<MessageV2.WithParts>) {
+      const promise = SessionPrompt.withCancellation(run.sessionID, action, undefined, () => flushPreparingJoins(run))
+      const controller = SessionPrompt.activeController(run.sessionID)
+      if (controller) local.set(run.runID, { sessionID: run.sessionID, controller })
+      // Attach before releasing the admission lease; cancellation may reject immediately.
+      void promise.catch(() => undefined)
+      return promise
+    }
     try {
       // Admission and cancellation use the same lease. Install the controlled
       // prompt before releasing it, closing the gap before async preflight.
       const started = await (async () => {
-        const lock = path.join(
-          Global.Path.data,
-          "runtime-admission",
-          digest(Instance.project.id + "\0" + run.sessionID),
-        )
-        await using lease = await FileLease.acquire(lock)
+        await using lease = await admissionLease(run.sessionID)
         const record = await read(run.sessionID, run.runID)
         if (finished(await reconcile(record))) return
         await update(run.sessionID, run.runID, { state: "running" })
         const { requestID: _, message, ...input } = record.input
-        const promise = SessionPrompt.controlled({
-          ...input,
-          messageID: run.messageID,
-          agent: record.agent,
-          system: record.profileSystem,
-          parts: input.parts ?? [{ type: "text", text: message! }],
-        })
-        const controller = SessionPrompt.activeController(run.sessionID)
-        if (controller) local.set(run.runID, { sessionID: run.sessionID, controller })
-        // Attach a rejection handler before releasing an async lease.
-        void promise.catch(() => undefined)
+        const promise = startLoop(() =>
+          SessionPrompt.prompt({
+            ...input,
+            messageID: run.messageID,
+            agent: record.agent,
+            system: record.profileSystem,
+            parts: input.parts ?? [{ type: "text", text: message! }],
+          }),
+        )
         return { promise, input, agent: record.agent }
       })()
       if (!started) return
-      const result = await started.promise
-      const event =
-        result.info.role === "assistant" && result.info.error
-          ? await RuntimeEvents.fail({
-              sessionID: run.sessionID,
-              runID: run.runID,
-              messageID: result.info.id,
-              error: result.info.error,
-            })
-          : await RuntimeEvents.finish({
-              sessionID: run.sessionID,
-              runID: run.runID,
-              messageID: result.info.id,
-            })
+      let pending = started.promise
+      let result: MessageV2.WithParts
+      let event: RuntimeEvents.Event
+      while (true) {
+        result = await pending
+        await using lease = await admissionLease(run.sessionID)
+        const { joinedMessageID } = await read(run.sessionID, run.runID)
+        // A follow-up can arrive after the loop has selected its final reply.
+        // Closing under the admission lease places every join on one side of that boundary.
+        if (
+          joinedMessageID &&
+          result.info.role === "assistant" &&
+          !result.info.error &&
+          joinedMessageID > result.info.parentID &&
+          (await RuntimeEvents.acceptsContinuation(run.sessionID, run.runID))
+        ) {
+          await Storage.update<Record>(key(run.sessionID, run.runID), (record) => {
+            record.preparingJoins = []
+          })
+          pending = startLoop(() => SessionPrompt.loop(run.sessionID))
+          continue
+        }
+        event =
+          result.info.role === "assistant" && result.info.error
+            ? await RuntimeEvents.fail({
+                sessionID: run.sessionID,
+                runID: run.runID,
+                messageID: result.info.id,
+                error: result.info.error,
+              })
+            : await RuntimeEvents.finish({
+                sessionID: run.sessionID,
+                runID: run.runID,
+                messageID: result.info.id,
+              })
+        break
+      }
       await update(run.sessionID, run.runID, {
         state:
           event.type === "runtime.completed"
@@ -461,8 +532,7 @@ export namespace RuntimeRuns {
   }
 
   export async function cancel(sessionID: string, runID: string) {
-    const lock = path.join(Global.Path.data, "runtime-admission", digest(Instance.project.id + "\0" + sessionID))
-    await using lease = await FileLease.acquire(lock)
+    await using lease = await admissionLease(sessionID)
     const local = executions().get(runID)
     const controller = local?.sessionID === sessionID ? local.controller : undefined
     try {

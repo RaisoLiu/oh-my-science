@@ -2,10 +2,12 @@ import { expect, test } from "bun:test"
 import path from "node:path"
 import { createOpenScienceRuntime, type RuntimePromptInput } from "@synsci/sdk/v2"
 import { Server } from "../../src/server/server"
+import { Plugin } from "../../src/plugin"
 import { Instance } from "../../src/project/instance"
 import { RuntimeRuns } from "../../src/runtime/runs"
 import { RuntimeEvents } from "../../src/runtime/events"
 import { Session } from "../../src/session"
+import { SessionPrompt } from "../../src/session/prompt"
 import { Storage } from "../../src/storage/storage"
 import { RuntimeRoutes } from "../../src/server/routes/runtime"
 import { tmpdir, trustProject } from "../fixture/fixture"
@@ -56,8 +58,6 @@ test("separate processes admit one receipt and a real process exit interrupts it
 }, 30_000)
 
 test("concurrent identical submissions share one durable admission and changed inputs conflict", async () => {
-  // A provider is configured so a follow-up's message can be stored; no
-  // request reaches it, since nothing here executes a run.
   await using tmp = await tmpdir({ git: true, config: stressProviderConfig("http://127.0.0.1:9/v1") })
   await Instance.provide({
     directory: tmp.path,
@@ -85,13 +85,17 @@ test("concurrent identical submissions share one durable admission and changed i
       await expect(
         RuntimeRuns.admit({ ...input, model: { providerID: "other", modelID: "other" } }),
       ).rejects.toBeInstanceOf(RuntimeRuns.ConflictError)
-      // A different request while the run is live is a follow-up that joins it,
-      // not a conflict: its message lands in the session and the receipt is
-      // the live run's.
+      // A follow-up can join a run that has only its admission receipt.
       const joined = await RuntimeRuns.admit({ ...input, requestID: "another", message: "And this" })
       expect(joined).toMatchObject({ replayed: true, run: { runID: results[0]!.run.runID } })
-      expect(await Session.messages({ sessionID: session.id })).toHaveLength(1)
+      expect((await RuntimeRuns.admit({ ...input, requestID: "another", message: "And this" })).run.runID).toBe(
+        joined.run.runID,
+      )
       expect(await RuntimeRuns.list(session.id)).toHaveLength(1)
+      await RuntimeEvents.requestCancel({ sessionID: session.id, runID: joined.run.runID, source: "user" })
+      await expect(
+        RuntimeRuns.admit({ ...input, requestID: "after-stop", message: "Too late" }),
+      ).rejects.toBeInstanceOf(RuntimeEvents.ActiveRunError)
       await RuntimeRuns.cancel(session.id, results[0]!.run.runID)
     },
   })
@@ -367,6 +371,8 @@ test("the public API runs rich input through a real local provider and exact ret
 }, 30_000)
 
 test("a prompt sent while a run is live joins that run and is answered by it", async () => {
+  const firstStep = Promise.withResolvers<string>()
+  const allowTool = Promise.withResolvers<void>()
   let calls = 0
   using provider = Bun.serve({
     hostname: "127.0.0.1",
@@ -377,10 +383,9 @@ test("a prompt sent while a run is live joins that run and is answered by it", a
       const research = text.includes("Methods and deliverables")
       const chunk = (delta: object, finish: string | null) =>
         `data: ${JSON.stringify({ id: "chatcmpl-join", object: "chat.completion.chunk", created: 1, model: STRESS_PROVIDER_MODEL, choices: [{ index: 0, delta, finish_reason: finish }], ...(finish ? { usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } } : {}) })}\n\n`
-      // The first research step is slow to answer, so a follow-up can arrive
-      // while the run is live; the step after its tool call answers both.
       if (research && calls++ === 0) {
-        await Bun.sleep(2_500)
+        firstStep.resolve(text)
+        await allowTool.promise
         return new Response(
           chunk(
             {
@@ -401,11 +406,13 @@ test("a prompt sent while a run is live joins that run and is answered by it", a
           { headers: { "content-type": "text/event-stream" } },
         )
       }
-      const both = text.includes("Second question")
+      const answer = text.includes("Final clarification")
+        ? "Handled the clarification."
+        : text.includes("Second question")
+          ? "Answered both."
+          : "Answered the first only."
       return new Response(
-        chunk({ role: "assistant", content: both ? "Answered both." : "Answered the first only." }, null) +
-          chunk({}, "stop") +
-          "data: [DONE]\n\n",
+        chunk({ role: "assistant", content: answer }, null) + chunk({}, "stop") + "data: [DONE]\n\n",
         { headers: { "content-type": "text/event-stream" } },
       )
     },
@@ -422,6 +429,25 @@ test("a prompt sent while a run is live joins that run and is answered by it", a
       using api = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => Server.App().fetch(request) })
       const runtime = createOpenScienceRuntime({ baseUrl: api.url.origin, directory: tmp.path })
       const model = { providerID: STRESS_PROVIDER_ID, modelID: STRESS_PROVIDER_MODEL }
+      const preparing = Promise.withResolvers<void>()
+      const start = Promise.withResolvers<void>()
+      using barrier = SessionPrompt.testing({
+        beforeLoopAdmission: async ({ sessionID }) => {
+          if (sessionID !== session.id) return
+          preparing.resolve()
+          await start.promise
+        },
+      })
+      const finishing = Promise.withResolvers<void>()
+      const proceed = Promise.withResolvers<void>()
+      const hooks = await Plugin.list()
+      hooks.push({
+        "loop.before_finish": async ({ sessionID }) => {
+          if (sessionID !== session.id) return
+          finishing.resolve()
+          await proceed.promise
+        },
+      })
       const first = await runtime.prompt({
         sessionID: session.id,
         requestID: "first",
@@ -430,18 +456,48 @@ test("a prompt sent while a run is live joins that run and is answered by it", a
         delegation: false,
         model,
       })
-      const deadline = Date.now() + 5000
-      while (calls === 0 && Date.now() < deadline) await Bun.sleep(10)
-      const second = await runtime.prompt({
-        sessionID: session.id,
-        requestID: "second",
-        message: "Second question.",
-        effort: "normal",
-        delegation: false,
-        model,
-      })
-      // Same run, not a 409: the message joined the live turn.
-      expect(second.runID).toBe(first.runID)
+      try {
+        await preparing.promise
+        const early = await runtime.prompt({
+          sessionID: session.id,
+          requestID: "at-start",
+          message: "Startup clarification.",
+          effort: "normal",
+          delegation: false,
+          model,
+        })
+        expect(early.runID).toBe(first.runID)
+      } finally {
+        start.resolve()
+      }
+      try {
+        expect(await firstStep.promise).toContain("Startup clarification.")
+        const second = await runtime.prompt({
+          sessionID: session.id,
+          requestID: "second",
+          message: "Second question.",
+          effort: "normal",
+          delegation: false,
+          model,
+        })
+        expect(second.runID).toBe(first.runID)
+      } finally {
+        allowTool.resolve()
+      }
+      try {
+        await finishing.promise
+        const late = await runtime.prompt({
+          sessionID: session.id,
+          requestID: "at-finish",
+          message: "Final clarification.",
+          effort: "normal",
+          delegation: false,
+          model,
+        })
+        expect(late.runID).toBe(first.runID)
+      } finally {
+        proceed.resolve()
+      }
       const done = await runtime.wait({
         sessionID: session.id,
         runID: first.runID,
@@ -451,20 +507,24 @@ test("a prompt sent while a run is live joins that run and is answered by it", a
       expect(done.state).toBe("completed")
       const messages = await Session.messages({ sessionID: session.id })
       const users = messages.filter((message) => message.info.role === "user")
-      expect(users).toHaveLength(2)
+      expect(
+        users.flatMap((m) => m.parts.flatMap((p) => (p.type === "text" && !p.synthetic && !p.ignored ? [p.text] : []))),
+      ).toEqual(["First question.", "Startup clarification.", "Second question.", "Final clarification."])
       const answer = messages.findLast((message) => message.info.role === "assistant")
-      expect(answer?.parts.some((part) => part.type === "text" && part.text === "Answered both.")).toBe(true)
+      expect(answer?.parts.some((part) => part.type === "text" && part.text === "Handled the clarification.")).toBe(
+        true,
+      )
       // The retry of the follow-up adds nothing.
       const retry = await runtime.prompt({
         sessionID: session.id,
-        requestID: "second",
-        message: "Second question.",
+        requestID: "at-finish",
+        message: "Final clarification.",
         effort: "normal",
         delegation: false,
         model,
       })
       expect(retry.runID).toBe(first.runID)
-      expect((await Session.messages({ sessionID: session.id })).filter((m) => m.info.role === "user")).toHaveLength(2)
+      expect((await Session.messages({ sessionID: session.id })).filter((m) => m.info.role === "user")).toHaveLength(4)
     },
   })
 }, 30_000)

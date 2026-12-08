@@ -197,10 +197,16 @@ function responseChunk(delta: Record<string, unknown>, finishReason: string | nu
   }
 }
 
-function delayedStream() {
+function delayedStream(followUp?: string) {
   const chunks = [
-    { delay: 2500, data: responseChunk({ role: "assistant", content: "Collecting measurements" }, null) },
-    { delay: 1100, data: responseChunk({ content: " and comparing the results." }, null) },
+    {
+      delay: 2500,
+      data: responseChunk(
+        { role: "assistant", content: followUp ? "Revised result:" : "Collecting measurements" },
+        null,
+      ),
+    },
+    { delay: 1100, data: responseChunk({ content: followUp ? " " + followUp : " and comparing the results." }, null) },
     { delay: 600, data: responseChunk({}, "stop", 24) },
   ]
   const encoder = new TextEncoder()
@@ -353,7 +359,8 @@ export function startFakeModelServer(port: number, hostname = "127.0.0.1") {
         })
       }
 
-      if (textFrom(body.messages).includes("E2E_STREAM_LITE")) return delayedStream()
+      if (textFrom(body.messages).includes("E2E_STREAM_LITE"))
+        return delayedStream(reply.startsWith("E2E_OK_") ? reply : undefined)
 
       const events = tool
         ? [

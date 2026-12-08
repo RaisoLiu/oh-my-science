@@ -95,7 +95,7 @@ p {
   overflow: hidden;
 }
 .lite-shell.panel-open {
-  grid-template-columns: var(--nav-width) minmax(310px, 1fr) minmax(340px, 36%);
+  grid-template-columns: var(--nav-width) minmax(310px, 1fr) var(--lite-files-width, minmax(340px, 36%));
 }
 .lite-nav {
   display: flex;
@@ -427,6 +427,17 @@ p {
 .lite-model .lite-icon:last-child {
   width: 12px;
 }
+.lite-send-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.lite-stop {
+  width: 31px;
+  height: 31px;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
 .lite-send {
   display: grid;
   place-items: center;
@@ -603,6 +614,39 @@ p {
   border-left: 1px solid var(--rule);
   min-width: 0;
 }
+#lite-files-viewer {
+  position: relative;
+}
+.lite-files-divider {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  left: -6px;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.lite-files-divider::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.lite-files-divider::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 5px;
+  width: 2px;
+}
+.lite-files-divider:is(:hover, :focus-visible, [data-dragging])::after {
+  background: var(--green);
+}
 .lite-drawer > header,
 .lite-project-form > header {
   display: flex;
@@ -773,7 +817,7 @@ p {
     grid-template-columns: var(--nav-width) minmax(0, 1fr);
   }
   .lite-shell.panel-open {
-    grid-template-columns: var(--nav-width) minmax(260px, 1fr) minmax(315px, 37%);
+    grid-template-columns: var(--nav-width) minmax(260px, 1fr) var(--lite-files-width, minmax(315px, 37%));
   }
   .lite-nav {
     padding-inline: 12px;
@@ -908,15 +952,18 @@ p {
     z-index: 4;
     box-shadow: -10px 0 45px #162b1d20;
   }
+  #lite-files-viewer {
+    position: fixed;
+    width: 100%;
+  }
   .lite-drawer > header {
     height: 49px;
   }
   .lite-shortcut-hint {
     display: none;
   }
-  .lite-compose-actions .lite-send {
+  .lite-send-actions {
     margin-left: auto;
-    flex-shrink: 0;
   }
   .lite-workers {
     margin-left: 0;

@@ -45,7 +45,7 @@ const phases: Record<TaskPhase, string> = {
 function Messages(props: {
   reviewer?: boolean
   rows: SessionMessagesResponse
-  runMessageID?: string
+  activeReplyID?: string
   sample?: { messageID: string; time: number }
   api: ProjectApi
   directory: string
@@ -84,7 +84,7 @@ function Messages(props: {
                     replyRate({
                       info: row.info,
                       parts: row.parts,
-                      active: !!props.runMessageID && row.info.parentID === props.runMessageID,
+                      active: row.info.id === props.activeReplyID,
                       sampledAt: props.sample?.messageID === row.info.id ? props.sample.time : undefined,
                     })
                   }
@@ -168,8 +168,20 @@ export default function Thread(props: {
     limit: 36,
     sample: { messageID: "", time: 0 },
   })
+  const activeReply = createMemo(() => {
+    if (!props.active || !props.runMessageID) return
+    const start = s.rows.findIndex((row) => row.info.id === props.runMessageID)
+    // Joined messages share the original run receipt. Later assistant steps
+    // can therefore have a different parent from that receipt's message.
+    return s.rows.findLast(
+      (row, index) =>
+        row.info.role === "assistant" &&
+        shown(row) &&
+        (row.info.parentID === props.runMessageID || (start >= 0 ? index > start : !row.info.time.completed)),
+    )
+  })
   createEffect(() => {
-    const last = s.rows.findLast((row) => row.info.role === "assistant" && row.info.parentID === props.runMessageID)
+    const last = activeReply()
     const waiting = s.permissions.length || s.questions.length
     const part = last?.parts.findLast(
       (p) =>
@@ -187,10 +199,7 @@ export default function Thread(props: {
     props.onPhase(phase)
   })
   createEffect(() => {
-    const row = s.rows.findLast(
-      (row) =>
-        row.info.role === "assistant" && shown(row) && (!props.active || row.info.parentID === props.runMessageID),
-    )
+    const row = props.active ? activeReply() : s.rows.findLast((row) => row.info.role === "assistant" && shown(row))
     if (!row || row.info.role !== "assistant") {
       props.onRate(props.active ? pendingRate : idleRate)
       return
@@ -505,7 +514,7 @@ export default function Thread(props: {
       </Show>
       <Messages
         rows={s.rows}
-        runMessageID={props.active ? props.runMessageID : undefined}
+        activeReplyID={activeReply()?.info.id}
         sample={s.sample}
         api={props.api}
         sessionID={props.sessionID}

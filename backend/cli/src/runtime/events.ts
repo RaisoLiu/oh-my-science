@@ -381,6 +381,11 @@ export namespace RuntimeEvents {
     }
   }
 
+  export async function acceptsContinuation(sessionID: string, runID: string) {
+    const journal = await read(sessionID)
+    return journal.activeRunID === runID && journal.cancelRequest?.runID !== runID
+  }
+
   export async function isActive(sessionID: string) {
     return (await activeRun(sessionID)) !== undefined
   }
