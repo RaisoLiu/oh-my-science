@@ -463,6 +463,7 @@ function App() {
     textarea.focus({ preventScroll: true })
     void load()
     function restoreLocation() {
+      set("panel", undefined)
       const params = new URLSearchParams(location.search)
       const projectID = params.get("project")
       const sessionID = params.get("session")

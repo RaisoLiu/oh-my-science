@@ -35,6 +35,14 @@ export function projectHref(project: ProjectRouteRecord, directory = project.wor
   return projectPathname(projectSegment(project, directory), sessionID)
 }
 
+export function notificationHref(project: ProjectRouteRecord | undefined, directory: string, sessionID?: string) {
+  if (window.location.pathname.replace(/\/$/, "") === "/lite") {
+    if (!project) return "/lite"
+    return "/lite?" + new URLSearchParams({ project: project.id, session: sessionID ?? "new" })
+  }
+  return project ? projectHref(project, directory, sessionID) : "/"
+}
+
 export function projectForDirectory(projects: readonly ProjectRouteRecord[], directory: string) {
   return projects.find((project) => project.worktree === directory || (project.sandboxes ?? []).includes(directory))
 }

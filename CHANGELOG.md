@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Opening a browser notification from Lite returns to its conversation in Lite.
+
 - Lite can import exported Claude Science sessions and artifacts, maintain a project research plan and cited literature library, and export selected data, code, and results with SHA-256 checksums and provenance. The workbench exposes execution history, notebook and manuscript editing, project search and conversation management.
 
 - Lite now includes project and session tools, settings, and inline permission and question replies. The composer exposes project-scoped YOLO access. Conversations show live model activity and measured output tokens per second when the provider reports usage.

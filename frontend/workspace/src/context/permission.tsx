@@ -11,7 +11,7 @@ import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { useSettings } from "@/context/settings"
 import { playSound, preloadSound, soundSrc } from "@/utils/sound"
-import { projectForDirectory, projectHref, projectScope, resolveProjectRoute } from "@/utils/project-route"
+import { notificationHref, projectForDirectory, projectScope, resolveProjectRoute } from "@/utils/project-route"
 
 type PermissionRespondFn = (input: {
   sessionID: string
@@ -160,7 +160,7 @@ export const { provider: PermissionProvider } = createSimpleContext({
           sessionTitle: session?.title ?? perm.sessionID,
           projectName,
         })
-        const href = project ? projectHref(project, e.name, perm.sessionID) : "/"
+        const href = notificationHref(project, e.name, perm.sessionID)
         void platform.notify(language.t("notification.permission.title"), description, href)
       }
     })

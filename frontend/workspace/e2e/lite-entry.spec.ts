@@ -43,6 +43,7 @@ test("Lite contains its project manager and preserves compatibility with explici
   })
   await page.goto("/")
   await expect(page.getByRole("link", { name: /完整工作區/ })).toHaveCount(0)
+  await expect(page.locator('a[href*="workspace=classic"]')).toHaveCount(0)
   await page.getByRole("button", { name: "專案管理", exact: true }).click()
   await expect(page.getByRole("textbox", { name: "搜尋專案" })).toBeVisible()
   await expect(page).toHaveURL(/\/lite/)
@@ -79,4 +80,38 @@ test("a new conversation can be sent while the recent conversation list is still
   } finally {
     sidebar.resolve()
   }
+})
+
+test("a reply notification opens the right conversation in Lite and survives a reload", async ({ page }) => {
+  const project = (await createSdk().global.project.create({ name: "Notification project" })).data!
+  const sdk = createSdk(project.worktree)
+  const session = (await sdk.session.create({ title: "Notified conversation" })).data!
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "hasFocus", { value: () => false })
+    Object.defineProperty(window, "Notification", {
+      value: class {
+        static permission = "granted"
+        onclick?: () => void
+        close() {}
+        constructor(_title: string, options: NotificationOptions) {
+          document.documentElement.dataset.testNotification = options.body
+          window.addEventListener("test-click-notification", () => this.onclick?.(), { once: true })
+        }
+      },
+    })
+  })
+  await page.goto(`/lite?project=${project.id}&session=new`)
+  await page.getByRole("button", { name: "設定", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Settings", exact: true })).toBeVisible()
+  await sdk.session.prompt(
+    { sessionID: session.id, parts: [{ type: "text", text: "Please reply with E2E_OK_6421" }] },
+    { throwOnError: true },
+  )
+  await expect(page.locator("html")).toHaveAttribute("data-test-notification", /Notified conversation|ses_/)
+  await page.evaluate(() => window.dispatchEvent(new Event("test-click-notification")))
+  await expect(page).toHaveURL(`/lite?project=${project.id}&session=${session.id}`)
+  const reply = page.getByTestId("lite-transcript").getByText("E2E_OK_6421", { exact: true })
+  await expect(reply).toBeVisible()
+  await page.reload()
+  await expect(reply).toBeVisible()
 })
