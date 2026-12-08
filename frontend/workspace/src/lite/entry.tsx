@@ -13,12 +13,19 @@ import {
   Switch,
 } from "solid-js"
 import { render } from "solid-js/web"
-import { createStore, reconcile } from "solid-js/store"
+import { createStore, produce, reconcile } from "solid-js/store"
 import type { Project, Session } from "@synsci/sdk/v2/client"
 import { LiteIcon, type LiteIconName } from "@synsci/ui/lite-icon"
 import { createSessionTabs } from "@/atlas/store/sessionTabs"
 import { Identifier } from "@/utils/id"
-import { draftMessage, isConversationDraft, type ConversationDraft } from "./quote-draft"
+import { draftMessage, isQuoteDraft, type ConversationDraft, type QuoteDraft } from "./quote-draft"
+import {
+  deletePendingAttachments,
+  loadPendingAttachments,
+  readAttachment,
+  savePendingAttachments,
+} from "./attachment-draft"
+import { AttachmentList, AttachmentPicker } from "./LiteAttachments"
 import type { SettingsPanelId } from "@/components/settings/registry"
 import {
   failure,
@@ -35,6 +42,8 @@ const Thread = lazy(() => import("./Thread"))
 const QuoteNotes = lazy(() => import("./QuoteNotes"))
 const DraftNotes = lazy(() => import("./DraftNotes"))
 import { conversationIcon } from "./conversation-icon"
+import type { ConversationManagement, ConversationChange } from "./ConversationManager"
+const ConversationManager = lazy(() => import("./ConversationManager"))
 import { idleRate, type RateDisplay } from "./throughput"
 import "./lite.css"
 import "./speed.css"
@@ -77,7 +86,12 @@ function App() {
     sessions: [] as Session[],
     recentLimit: 16,
     moreRecent: false,
+    management: undefined as ConversationManagement | undefined,
     drafts: {} as Record<string, ConversationDraft>,
+    resolvingDraft: "",
+    readOwners: {} as Record<string, string | undefined>,
+    fileErrors: {} as Record<string, string | undefined>,
+    draggingFiles: false,
     error: "",
     status: "Ready",
     workersOpen: false,
@@ -166,15 +180,51 @@ function App() {
         : []
     }),
   )
-  const currentKey = () => `${state.projectID}:${state.sessionID || "new"}`
-  const emptyDraft: ConversationDraft = { text: "", notes: [] }
+  const currentKey = () => `${state.projectID}:${state.resolvingDraft || state.sessionID || "new"}`
+  const emptyDraft: ConversationDraft = { text: "", notes: [], attachments: [] }
   const draft = () => state.drafts[currentKey()] ?? emptyDraft
   function hasContent(value: ConversationDraft | undefined) {
-    return !!value && (!!value.text.trim() || value.notes.length > 0)
+    return !!value && (!!value.text.trim() || value.notes.length > 0 || value.attachments.length > 0)
   }
-  const setDraft = (text: string) => set("drafts", currentKey(), { text, notes: draft().notes })
+  const setDraft = (text: string) => set("drafts", currentKey(), { ...draft(), text })
+  const readingFiles = () => Object.values(state.readOwners).includes(currentKey())
+  function moveDraft(from: string, to: string) {
+    if (from === to) return
+    const source = state.drafts[from]
+    if (hasContent(source)) {
+      const target = state.drafts[to] ?? emptyDraft
+      set("drafts", to, {
+        text: [target.text, source.text].filter(Boolean).join("\n"),
+        notes: [...target.notes, ...source.notes],
+        attachments: [...target.attachments, ...source.attachments],
+      })
+      set("drafts", from, emptyDraft)
+    }
+    for (const [read, owner] of Object.entries(state.readOwners)) {
+      if (owner === from) set("readOwners", read, to)
+    }
+    if (state.fileErrors[from]) {
+      set("fileErrors", to, state.fileErrors[from])
+      set("fileErrors", from, undefined)
+    }
+  }
+  async function attachFiles(files: File[]) {
+    if (!files.length) return
+    const read = Identifier.ascending("part")
+    set("readOwners", read, currentKey())
+    set("fileErrors", currentKey(), undefined)
+    const results = await Promise.allSettled(files.map(readAttachment))
+    const key = state.readOwners[read]
+    set("readOwners", read, undefined)
+    if (!key) return
+    const current = state.drafts[key] ?? emptyDraft
+    const added = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
+    set("drafts", key, { ...current, attachments: [...current.attachments, ...added] })
+    const errors = results.flatMap((result) => (result.status === "rejected" ? [failure(result.reason)] : []))
+    if (errors.length) set("fileErrors", key, errors.join(" "))
+  }
   // The pending request survives reloads and is cleared when we have a server receipt.
-  type Pending = { sessionID: string; messageID: string; text: string; draft?: ConversationDraft }
+  type Pending = { sessionID: string; messageID: string; text: string; draft?: QuoteDraft; fileIDs: string[] }
   const pending = new Map<string, Pending>()
   function pendingKey(pid: string, id: string) {
     return "openscience.lite.pending:" + pid + ":" + (id || "new")
@@ -193,7 +243,11 @@ function App() {
           sessionID: value.sessionID,
           messageID: value.messageID,
           text: value.text,
-          ...(isConversationDraft(value.draft) && { draft: value.draft }),
+          fileIDs:
+            Array.isArray(value.fileIDs) && value.fileIDs.every((id: unknown) => typeof id === "string")
+              ? value.fileIDs
+              : [],
+          ...(isQuoteDraft(value.draft) && { draft: value.draft }),
         }
     } catch {}
   }
@@ -203,7 +257,52 @@ function App() {
     try {
       if (value) sessionStorage.setItem(key, JSON.stringify(value))
       else sessionStorage.removeItem(key)
-    } catch {}
+      return true
+    } catch {
+      return false
+    }
+  }
+  function discardConversationDraft(pid: string, id: string) {
+    const owner = `${pid}:${id}`
+    set(
+      "drafts",
+      produce((drafts) => {
+        delete drafts[owner]
+      }),
+    )
+    set("fileErrors", owner, undefined)
+    for (const [read, key] of Object.entries(state.readOwners)) {
+      if (key === owner) set("readOwners", read, undefined)
+    }
+    const messages = new Set<string>()
+    for (const key of [pendingKey(pid, id), pendingKey(pid, "")]) {
+      const retry = getPending(key)
+      if (retry?.sessionID !== id) continue
+      if (retry.fileIDs.length) messages.add(retry.messageID)
+      putPending(key)
+    }
+    for (const message of messages) void deletePendingAttachments(message).catch(() => {})
+  }
+  async function restorePending(key: string, retry: Pending) {
+    set("drafts", key, {
+      text: retry.draft?.text ?? retry.text,
+      notes: retry.draft?.notes.map((note) => ({ ...note })) ?? [],
+      attachments: [],
+    })
+    if (!retry.fileIDs.length) return
+    const read = "restore:" + retry.messageID
+    if (state.readOwners[read]) return
+    set("readOwners", read, key)
+    try {
+      const files = await loadPendingAttachments(retry.messageID, retry.fileIDs)
+      const owner = state.readOwners[read]
+      if (owner) set("drafts", owner, "attachments", (added) => [...files, ...added])
+    } catch {
+      const owner = state.readOwners[read]
+      if (owner) set("fileErrors", owner, "Reattach the files from the unconfirmed message before retrying.")
+    } finally {
+      set("readOwners", read, undefined)
+    }
   }
   let textarea!: HTMLTextAreaElement
   let transcript!: HTMLDivElement
@@ -227,7 +326,9 @@ function App() {
       if (a === api()) set("profile", undefined)
     }
   }
+  let recentRequest = 0
   async function recent() {
+    const ticket = ++recentRequest
     const a = api()
     if (!a) return []
     const limit = state.recentLimit
@@ -235,13 +336,54 @@ function App() {
       await a.request("/session", undefined, { roots: true, archive: "active", limit }),
     )
     data.sort((a, b) => (b.time.pinned || 0) - (a.time.pinned || 0) || b.time.updated - a.time.updated)
-    if (a === api() && limit === state.recentLimit) {
-      const active = session()
-      const rows = active && !data.some((row) => row.id === active.id) ? [active, ...data] : data
-      set("sessions", reconcile(rows))
-      set("moreRecent", data.length === limit)
+    const current = () => ticket === recentRequest && a === api() && limit === state.recentLimit
+    if (!current()) return data
+    let rows = data
+    const active = session()
+    if (active && !data.some((row) => row.id === active.id)) {
+      // An active conversation can be outside the page, archived, or deleted in another tab.
+      const response = await a.request("/session/" + encodeURIComponent(active.id))
+      const live = response.status === 404 ? undefined : await json<Session>(response)
+      if (!current() || active.id !== state.sessionID) return data
+      if (live && !live.time.archived) rows = [live, ...data]
+      else {
+        if (!live) discardConversationDraft(state.projectID, active.id)
+        removeListedSession(active.id, data)
+        set("moreRecent", data.length === limit)
+        return data
+      }
     }
+    set("sessions", reconcile(rows))
+    set("moreRecent", data.length === limit)
     return data
+  }
+  function removeListedSession(id: string, remaining: Session[]) {
+    const next = tabs.close(id)
+    set("sessions", reconcile(remaining))
+    if (id === state.sessionID) {
+      const preferred = remaining.find((row) => row.id === next) ?? remaining[0]
+      chooseSession(preferred?.id ?? "", false)
+    }
+  }
+  function conversationChanged(projectID: string, change: ConversationChange) {
+    const id = change.kind === "deleted" ? change.id : change.session.id
+    if (change.kind === "deleted") discardConversationDraft(projectID, id)
+    if (projectID !== state.projectID) return
+    set("management", undefined)
+    ++recentRequest
+    if (change.kind === "restored") {
+      set("sessions", (rows) => [change.session, ...rows.filter((row) => row.id !== id)])
+      set("panel", undefined)
+      chooseSession(id)
+    } else {
+      removeListedSession(
+        id,
+        state.sessions.filter((row) => row.id !== id),
+      )
+    }
+    void recent().catch((err) => {
+      if (projectID === state.projectID) set("error", failure(err))
+    })
   }
   function chooseSession(id: string, push = true) {
     navigation++
@@ -251,6 +393,8 @@ function App() {
       fileOwner: undefined,
       resolvingFile: false,
       sessionID: id,
+      resolvingDraft: "",
+      draggingFiles: false,
       run: "",
       runMessageID: "",
       phase: "Thinking",
@@ -267,8 +411,7 @@ function App() {
       tabs.markRead(id, Date.now())
     }
     const retry = getPending(pendingKey(state.projectID, id))
-    if (retry && !hasContent(draft()))
-      set("drafts", currentKey(), retry.draft ? structuredClone(retry.draft) : { text: retry.text, notes: [] })
+    if (retry && !state.drafts[currentKey()]) void restorePending(currentKey(), retry)
     follow = true
     setRoute(state.projectID, id || "new", push)
     textarea?.focus({ preventScroll: true })
@@ -277,15 +420,18 @@ function App() {
     navigation++
     tabs.activateProject(id)
     const gen = ++generation
-    const before = draft().text
+    const before = currentKey()
     const wasLoading = !state.projectID
     set({
       resolving: true,
       projectID: id,
       sessionID: "",
+      resolvingDraft: preferred || "loading",
+      draggingFiles: false,
       sessions: [],
       recentLimit: 16,
       moreRecent: false,
+      management: undefined,
       ...(push ? { panel: undefined } : {}),
       profile: undefined,
       run: "",
@@ -298,10 +444,7 @@ function App() {
       navHovered: false,
       mobileNav: false,
     })
-    if (wasLoading && before) {
-      set("drafts", ":new", { text: "", notes: [] })
-      setDraft(before)
-    }
+    if (wasLoading) moveDraft(before, currentKey())
     setRoute(id, preferred, push)
     void roles()
     try {
@@ -310,17 +453,22 @@ function App() {
           if (gen === generation) set("error", failure(err))
         })
         if (preferred !== "new") {
-          const row = await json<Session>(await api()!.request("/session/" + encodeURIComponent(preferred)))
-          if (gen !== generation || row.projectID !== id) return
-          set("sessions", (rows) => [row, ...rows.filter((other) => other.id !== row.id)])
+          const response = await api()!.request("/session/" + encodeURIComponent(preferred))
+          const row = response.status === 404 ? undefined : await json<Session>(response)
+          if (gen !== generation) return
+          if (!row || row.projectID !== id || row.time.archived) {
+            tabs.close(preferred)
+            if (!row) discardConversationDraft(id, preferred)
+            set("resolvingDraft", "new")
+            preferred = "new"
+          } else set("sessions", (rows) => [row, ...rows.filter((other) => other.id !== row.id)])
         }
       }
       const list = preferred ? [] : await recent()
       if (gen !== generation) return
       const choice = preferred === "new" ? "" : preferred || list[0]?.id || ""
-      const typed = draft().text
+      moveDraft(currentKey(), `${id}:${choice || "new"}`)
       chooseSession(choice, false)
-      if (typed && !hasContent(draft())) setDraft(typed)
     } catch (err) {
       if (gen === generation) set("error", failure(err))
     } finally {
@@ -375,10 +523,15 @@ function App() {
     }
   }
   async function send() {
-    const submitted = { text: draft().text, notes: draft().notes.map((note) => ({ ...note })) }
+    if (state.resolving || state.sending || readingFiles() || !hasContent(draft())) return
+    const submitted: ConversationDraft = {
+      text: draft().text,
+      notes: draft().notes.map((note) => ({ ...note })),
+      attachments: draft().attachments.map((file) => ({ ...file })),
+    }
     const text = draftMessage(submitted)
+    const label = text || submitted.attachments.map((file) => file.filename).join(", ")
     const a = api()
-    if (!text || state.resolving || state.sending) return
     if (!a) {
       set({ submitAfterCreate: true, projectForm: true })
       return
@@ -390,42 +543,58 @@ function App() {
     const activeRun = state.run
     const originalKey = pendingKey(pid, initial)
     const saved = getPending(originalKey)
-    const retry = saved?.text === text ? saved : undefined
+    const fileIDs = submitted.attachments.map((file) => file.id)
+    const retry =
+      saved?.text === text &&
+      saved.fileIDs.length === fileIDs.length &&
+      saved.fileIDs.every((id, i) => fileIDs[i] === id)
+        ? saved
+        : undefined
     const attempt: Pending = {
       sessionID: retry?.sessionID || initial || Identifier.descending("session"),
       messageID: retry?.messageID || Identifier.ascending("message"),
       text,
-      draft: submitted.notes.length ? submitted : undefined,
+      draft: submitted.notes.length ? { text: submitted.text, notes: submitted.notes } : undefined,
+      fileIDs,
     }
     const id = attempt.sessionID
-    putPending(originalKey, attempt)
     const canonicalKey = pendingKey(pid, id)
-    putPending(canonicalKey, attempt)
     set({
       sending: true,
       ...(!activeRun && { runMessageID: attempt.messageID, phase: "Thinking", status: "Sending" }),
       error: "",
-      ack: text,
+      ack: label,
     })
+    let recoveryAvailable = true
     try {
+      if (fileIDs.length) {
+        try {
+          await savePendingAttachments(attempt.messageID, submitted.attachments)
+        } catch {
+          recoveryAvailable = false
+        }
+      }
+      if (!putPending(originalKey, attempt)) recoveryAvailable = false
+      if (canonicalKey !== originalKey && !putPending(canonicalKey, attempt)) recoveryAvailable = false
+      if (saved?.sessionID === id && !retry && saved.fileIDs.length) {
+        if (getPending(pendingKey(pid, ""))?.messageID === saved.messageID) putPending(pendingKey(pid, ""))
+        void deletePendingAttachments(saved.messageID).catch(() => {})
+      }
       if (!initial) {
         const row = (
           await (
             await a.client()
-          ).session.create({ id, workspace: "project", title: text.slice(0, 76) }, { throwOnError: true })
+          ).session.create({ id, workspace: "project", title: label.slice(0, 76) }, { throwOnError: true })
         ).data
         if (route === navigation && pid === state.projectID && !state.sessionID) {
           // Typing can continue while the server allocates the conversation.
-          const current = draft()
-          if (!hasContent(state.drafts[pid + ":" + id])) {
-            set("drafts", pid + ":" + id, { text: current.text, notes: [...current.notes] })
-            set("drafts", key, { text: "", notes: [] })
-          }
+          moveDraft(key, pid + ":" + id)
           set("sessions", (list) => [row, ...list.filter((item) => item.id !== id)])
           set("sessionID", id)
           tabs.open(id)
           tabs.markRead(id, Date.now())
           setRoute(pid, id)
+          putPending(originalKey)
         }
       }
       const { messageID } = attempt
@@ -438,12 +607,16 @@ function App() {
           messageID,
           effort: "normal",
           lite: true,
-          parts: [{ type: "text", text }],
+          parts: [
+            ...(text ? [{ type: "text", text }] : []),
+            ...submitted.attachments.map(({ mime, filename, url }) => ({ type: "file", mime, filename, url })),
+          ],
         }),
       })
       const receipt = await json<{ runID: string }>(res)
-      putPending(originalKey)
+      if (getPending(originalKey)?.messageID === messageID) putPending(originalKey)
       putPending(canonicalKey)
+      if (fileIDs.length) void deletePendingAttachments(messageID).catch(() => {})
       if (getPending(pendingKey(pid, ""))?.messageID === messageID) putPending(pendingKey(pid, ""))
       const sent = new Map(submitted.notes.map((note) => [note.id, note.comment]))
       for (const owner of new Set([key, pid + ":" + id])) {
@@ -452,6 +625,7 @@ function App() {
         set("drafts", owner, {
           text: current.text === submitted.text ? "" : current.text,
           notes: current.notes.filter((note) => sent.get(note.id) !== note.comment),
+          attachments: current.attachments.filter((file) => !fileIDs.includes(file.id)),
         })
       }
       if (pid === state.projectID && id === state.sessionID) {
@@ -481,7 +655,8 @@ function App() {
       }
     } catch (err) {
       if (route === navigation && pid === state.projectID) {
-        set({ error: failure(err), ...(!state.run && { status: "Delivery unconfirmed" }), ack: "" })
+        const error = failure(err) + (recoveryAvailable ? "" : " Keep this tab open to retry this message.")
+        set({ error, ...(!state.run && { status: "Delivery unconfirmed" }), ack: "" })
       }
     } finally {
       set("sending", false)
@@ -636,19 +811,31 @@ function App() {
         <div class="lite-recents">
           <For each={state.sessions} fallback={<p class="lite-nav-empty">No conversations yet</p>}>
             {(s) => (
-              <button
-                disabled={state.sending}
-                class="lite-nav-row"
-                title={s.title}
-                aria-current={s.id === state.sessionID ? "page" : undefined}
-                onClick={() => {
-                  set("panel", undefined)
-                  chooseSession(s.id)
-                }}
-              >
-                <LiteIcon name={conversationIcon(s.title)} />
-                <span>{s.title}</span>
-              </button>
+              <div class="lite-recent-item">
+                <button
+                  disabled={state.sending}
+                  class="lite-nav-row"
+                  title={s.title}
+                  aria-current={s.id === state.sessionID ? "page" : undefined}
+                  onClick={() => {
+                    set("panel", undefined)
+                    chooseSession(s.id)
+                  }}
+                >
+                  <LiteIcon name={conversationIcon(s.title)} />
+                  <span>{s.title}</span>
+                </button>
+                <button
+                  class="lite-recent-actions"
+                  aria-label={`Actions for ${s.title}`}
+                  title="Conversation actions"
+                  aria-haspopup="dialog"
+                  disabled={state.sending || state.resolving}
+                  onClick={() => set("management", { kind: "actions", session: s })}
+                >
+                  <LiteIcon name="Ellipsis" />
+                </button>
+              </div>
             )}
           </For>
           <Show when={state.moreRecent}>
@@ -665,6 +852,16 @@ function App() {
             </button>
           </Show>
         </div>
+        <button
+          class="lite-nav-row lite-archive-toggle"
+          title="Archived conversations"
+          aria-haspopup="dialog"
+          disabled={!api() || state.resolving || state.sending}
+          onClick={() => set("management", { kind: "archives" })}
+        >
+          <LiteIcon name="Archive" />
+          <span>Archived conversations</span>
+        </button>
         <div class="lite-nav-tools">
           <h2 class="lite-nav-label">Project tools</h2>
           <For each={toolPanels}>
@@ -713,6 +910,24 @@ function App() {
           </button>
         </footer>
       </aside>
+      <Show when={state.management} keyed>
+        {(target) => {
+          const owner = state.projectID
+          const current = api()
+          return (
+            current && (
+              <Suspense>
+                <ConversationManager
+                  api={current}
+                  target={target}
+                  onClose={() => set("management", undefined)}
+                  onChanged={(change) => conversationChanged(owner, change)}
+                />
+              </Suspense>
+            )
+          )
+        }}
+      </Show>
       <main ref={conversation} class="lite-main" id="lite-conversation">
         <header class="lite-top">
           <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="Open navigation">
@@ -875,7 +1090,7 @@ function App() {
                 onAdd={(note) => {
                   const current = state.drafts[key] ?? emptyDraft
                   set("drafts", key, {
-                    text: current.text,
+                    ...current,
                     notes: [...current.notes, { ...note, id: Identifier.ascending("part") }],
                   })
                   textarea.focus({ preventScroll: true })
@@ -898,11 +1113,52 @@ function App() {
           </Show>
           <form
             class="lite-composer"
+            data-dragging-files={state.draggingFiles}
+            onDragOver={(e) => {
+              if (!e.dataTransfer?.types.includes("Files")) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = "copy"
+              set("draggingFiles", true)
+            }}
+            onDragLeave={(e) => {
+              if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+                set("draggingFiles", false)
+            }}
+            onDrop={(e) => {
+              set("draggingFiles", false)
+              if (!e.dataTransfer?.types.includes("Files")) return
+              e.preventDefault()
+              void attachFiles(Array.from(e.dataTransfer.files))
+            }}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData?.files ?? [])
+              if (!files.length) return
+              e.preventDefault()
+              void attachFiles(files)
+            }}
             onSubmit={(e) => {
               e.preventDefault()
               void send()
             }}
           >
+            <AttachmentList
+              files={draft().attachments}
+              onRemove={(id) =>
+                set("drafts", currentKey(), "attachments", (files) => files.filter((file) => file.id !== id))
+              }
+            />
+            <Show when={readingFiles()}>
+              <p class="lite-attachment-status" role="status">
+                Reading attachments…
+              </p>
+            </Show>
+            <Show when={state.fileErrors[currentKey()]}>
+              {(error) => (
+                <p class="lite-attachment-error" role="alert">
+                  {error()}
+                </p>
+              )}
+            </Show>
             <textarea
               aria-label="Message"
               placeholder={state.run ? "Send a follow-up to this conversation…" : "Ask a question or describe a task…"}
@@ -948,6 +1204,7 @@ function App() {
               </span>
               <span class="lite-shortcut-hint">Shift + Enter for a new line</span>
               <div class="lite-send-actions">
+                <AttachmentPicker onFiles={(files) => void attachFiles(files)} />
                 <Show when={state.run}>
                   <button
                     type="button"
@@ -964,7 +1221,7 @@ function App() {
                   aria-label="Send"
                   title={state.run ? "Send follow-up" : "Send"}
                   type="submit"
-                  disabled={!hasContent(draft()) || state.sending || state.resolving}
+                  disabled={!hasContent(draft()) || state.sending || state.resolving || readingFiles()}
                 >
                   <LiteIcon name="ArrowUp" />
                 </button>

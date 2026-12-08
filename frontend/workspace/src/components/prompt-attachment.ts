@@ -11,6 +11,12 @@ const direct = new Set([
   "application/json",
 ])
 const extensions: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  pdf: "application/pdf",
   md: "text/markdown",
   markdown: "text/markdown",
   txt: "text/plain",
@@ -43,8 +49,10 @@ export const ATTACHMENT_ACCEPT = [...direct, ...Object.keys(extensions).map((ext
 
 export function attachmentMime(file: { name: string; type: string }) {
   if (direct.has(file.type)) return file.type
-  const extension = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase()
-  return extensions[extension]
+  const dot = file.name.lastIndexOf(".")
+  if (dot < 0) return
+  const extension = file.name.slice(dot + 1).toLowerCase()
+  return Object.hasOwn(extensions, extension) ? extensions[extension] : undefined
 }
 
 export function attachmentSize(bytes: number) {

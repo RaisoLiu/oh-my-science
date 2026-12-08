@@ -19,6 +19,13 @@ describe("prompt attachments", () => {
     expect(MAX_ATTACHMENT_BYTES).toBe(20 * 1024 * 1024)
   })
 
+  test("recognizes images and PDFs from drag sources with no useful MIME", () => {
+    expect(attachmentMime({ name: "figure.PNG", type: "" })).toBe("image/png")
+    expect(attachmentMime({ name: "methods.pdf", type: "application/octet-stream" })).toBe("application/pdf")
+    expect(attachmentMime({ name: "png", type: "" })).toBeUndefined()
+    expect(attachmentMime({ name: "unknown.constructor", type: "" })).toBeUndefined()
+  })
+
   test("formats visible attachment sizes", () => {
     expect(attachmentSize(812)).toBe("812 B")
     expect(attachmentSize(12_288)).toBe("12 KB")

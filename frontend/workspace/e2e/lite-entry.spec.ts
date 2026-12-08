@@ -128,7 +128,7 @@ test("the icon rail expands on hover or keyboard focus and preserves the convers
   await page.goto(`/lite?project=${project.id}&session=new`)
   const nav = page.getByRole("complementary", { name: "Workspace navigation" })
   const article = nav.getByRole("button", { name: paper.title, exact: true })
-  const chart = nav.getByRole("button", { name: "Plot the measured distances" })
+  const chart = nav.getByRole("button", { name: "Plot the measured distances", exact: true })
   await expect(article).toBeVisible()
   await page.mouse.move(800, 300)
   await expect(article.locator("span").last()).toHaveCSS("opacity", "0")

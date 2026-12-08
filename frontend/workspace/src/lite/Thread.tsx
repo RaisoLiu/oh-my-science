@@ -20,6 +20,7 @@ import { openscienceFetch } from "@/utils/openscience-fetch"
 import { failure, server, type ProjectApi } from "./api"
 import { idleRate, pendingRate, replyRate, type RateDisplay } from "./throughput"
 import PendingDecisions from "./PendingDecisions"
+import { MessageAttachments } from "./LiteAttachments"
 
 const Markdown = lazy(() => import("./Markdown"))
 const clock = (time: number) =>
@@ -83,7 +84,9 @@ function Messages(props: {
             (importRecord(row) ||
               (shown(row) &&
                 (row.parts.some(
-                  (part) => part.type === "text" && !part.ignored && !part.synthetic && part.text.trim(),
+                  (part) =>
+                    (part.type === "text" && !part.ignored && !part.synthetic && part.text.trim()) ||
+                    (row.info.role === "user" && part.type === "file"),
                 ) ||
                   (row.info.role === "assistant" && row.info.error)))),
         )}
@@ -142,6 +145,13 @@ function Messages(props: {
                     </Show>
                   )}
                 </For>
+                <Show when={row.info.role === "user"}>
+                  <MessageAttachments
+                    files={row.parts.filter((p): p is Extract<Part, { type: "file" }> => p.type === "file")}
+                    directory={props.directory}
+                    onFile={(path) => props.onFile(path, props.sessionID)}
+                  />
+                </Show>
                 <Show when={row.info.role === "assistant" && row.info.error}>
                   {(err) => <p class="lite-warning">{failure(err())}</p>}
                 </Show>

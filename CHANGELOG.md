@@ -8,6 +8,9 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite accepts files and images in the message box through the attachment button, drag and drop, or clipboard paste. Sent messages retain the originals for download.
+- The Lite sidebar now lets you archive and restore conversations, or permanently delete a conversation after confirmation.
+
 - Select a passage in a Lite reply and choose **Add note**. **Save note** collects it under a small notebook icon above the message box. Open the icon to edit or remove notes, then send them together with an optional message.
 
 - Lite outlines sent messages and displays replies without a repeated author header. Worker history opens from the icon beside the conversation status.

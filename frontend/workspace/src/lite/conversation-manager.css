@@ -1,0 +1,109 @@
+.lite-conversation-dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 44px #213c3029;
+}
+
+.lite-conversation-dialog::backdrop {
+  background: #172c2345;
+}
+
+.lite-conversation-dialog header,
+.lite-conversation-dialog footer,
+.lite-archived-rows button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lite-conversation-dialog header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.lite-conversation-dialog h2 {
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.lite-conversation-dialog header button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+}
+
+.lite-conversation-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.lite-conversation-dialog footer {
+  justify-content: flex-end;
+  margin-top: 15px;
+}
+
+.lite-conversation-dialog footer button,
+.lite-conversation-options button,
+.lite-archived-rows button {
+  min-height: 36px;
+  padding: 5px 10px;
+}
+
+.lite-conversation-dialog footer button {
+  border: 1px solid var(--rule);
+}
+
+.lite-conversation-options {
+  display: grid;
+  gap: 4px;
+}
+
+.lite-conversation-options button,
+.lite-archived-rows button {
+  text-align: left;
+}
+
+.lite-conversation-destructive,
+.lite-conversation-error {
+  color: #8a332c;
+}
+
+.lite-conversation-error {
+  margin: 0 0 12px;
+}
+
+.lite-conversation-dialog .lite-conversation-danger {
+  color: white;
+  background: #8a332c;
+  border-color: #8a332c;
+}
+
+.lite-conversation-dialog .lite-conversation-danger:enabled:hover {
+  background: #712922;
+}
+
+.lite-archived-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.lite-archived-rows button {
+  width: 100%;
+}
+
+.lite-archived-rows .lite-icon {
+  flex-shrink: 0;
+}
+
+.lite-archived-rows span:not(.lite-icon) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}

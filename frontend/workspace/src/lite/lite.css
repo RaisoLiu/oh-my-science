@@ -779,7 +779,7 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-emphasis, 600);
 }
 .lite-preview-heading .lite-file-kind {
   padding: 2px 5px;
@@ -1303,4 +1303,38 @@ p {
 .lite-research,
 .lite-drawer > header {
   color-scheme: light;
+}
+
+.lite-recent-item {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+
+.lite-recent-item:has([aria-current="page"]) {
+  background: #dce7da;
+}
+
+.lite-recent-item .lite-nav-row {
+  min-width: 0;
+  flex: 1;
+}
+
+.lite-recent-actions {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  margin-right: 3px;
+  color: var(--muted);
+}
+
+.lite-archive-toggle {
+  flex-shrink: 0;
+}
+
+@media (min-width: 781px) and (hover: hover), (min-width: 781px) and (pointer: fine) {
+  .lite-nav:not(.nav-hovered):not(:has(:focus-visible)) .lite-recent-actions {
+    display: none;
+  }
 }

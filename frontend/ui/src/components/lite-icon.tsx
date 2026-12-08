@@ -1,4 +1,5 @@
 // The Lite workspace uses only these glyphs. Keep the full workspace icon registry off its startup path.
+import Archive from "lucide-static/icons/archive.svg?url"
 import ArrowRight from "lucide-static/icons/arrow-right.svg?url"
 import ArrowUp from "lucide-static/icons/arrow-up.svg?url"
 import Atom from "lucide-static/icons/atom.svg?url"
@@ -23,12 +24,14 @@ import MessageSquare from "lucide-static/icons/message-square.svg?url"
 import Network from "lucide-static/icons/network.svg?url"
 import NotebookPen from "lucide-static/icons/notebook-pen.svg?url"
 import Orbit from "lucide-static/icons/orbit.svg?url"
+import Paperclip from "lucide-static/icons/paperclip.svg?url"
 import Plus from "lucide-static/icons/plus.svg?url"
 import Settings from "lucide-static/icons/settings.svg?url"
 import ShieldCheck from "lucide-static/icons/shield-check.svg?url"
 import X from "lucide-static/icons/x.svg?url"
 
 const masks = {
+  Archive,
   ArrowRight,
   ArrowUp,
   Atom,
@@ -53,6 +56,7 @@ const masks = {
   Network,
   NotebookPen,
   Orbit,
+  Paperclip,
   Plus,
   Settings,
   ShieldCheck,

@@ -39,6 +39,18 @@ function textFrom(value: unknown): string {
 
 function replyFor(body: ChatRequest) {
   const text = textFrom(body.messages)
+  if (text.includes("Orion calibration caption") && Array.isArray(body.messages)) {
+    const hasPng = body.messages.some(
+      (message) =>
+        message?.role === "user" &&
+        Array.isArray(message.content) &&
+        message.content.some(
+          (part: { type?: string; image_url?: { url?: string } }) =>
+            part?.type === "image_url" && part.image_url?.url?.startsWith("data:image/png;base64,iVBORw0KGgo"),
+        ),
+    )
+    if (hasPng) return "Received the PNG and the Orion calibration caption."
+  }
   if (text.includes("In calibration batch Q7, three of four samples passed.")) {
     return text.includes("<conversation-reference snapshot=") && text.includes("The pass rate was 80%.")
       ? "Arithmetic correction: 3 ÷ 4 = 0.75. The pass rate was 75%."
@@ -269,6 +281,7 @@ export function fakeModelConfig(baseURL: string) {
           echo: {
             name: "E2E echo model",
             tool_call: true,
+            modalities: { input: ["text", "image"], output: ["text"] },
             limit: { context: 128_000, output: 4_096 },
             // Exercise the workspace's model-variant control without relying
             // on a real provider catalog or making an external inference.

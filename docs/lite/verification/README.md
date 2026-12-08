@@ -1,5 +1,13 @@
 # OpenScience Lite 實測紀錄
 
+## 對話附件與封存
+
+45 個 Lite Chromium 測試全部通過，涵蓋桌面與手機版面。[Playwright 測試報告截圖](lite-attachment-tests.png)
+
+瀏覽器測試透過選檔和拖放，在同一則訊息附上 PNG、CSV 與文字檔。本機測試模型收到 PNG 位元組和文字檔內的指定句子後才會回覆。重開對話後，下載的 CSV 與原檔逐位元組相同。另有測試直接貼上截圖並單獨送出，以及在傳送中斷後重新整理，取回附件再用同一個請求 ID 重送。[送出前的附件](lite-composer-attachments.png) · [重開對話後的附件](lite-attachment-history.png)
+
+桌面測試封存背景對話、保留目前的草稿，再還原原有的訊息。取消刪除後仍能讀到對話，確認刪除後 API 回傳 404，其他對話仍可開啟。[對話操作截圖](lite-conversation-actions.png)
+
 ## 對話與 Workers 紀錄
 
 使用者訊息有外框，模型直接顯示回答。點狀態旁的 Workers 圖示可查看任務紀錄、展開審核結果，再回到原來的閱讀位置。[對話截圖](lite-compact-conversation.png) · [Workers 展開截圖](automatic-review.png)

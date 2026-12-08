@@ -1,0 +1,108 @@
+.lite-attach-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 31px;
+  color: var(--green);
+}
+.lite-composer[data-dragging-files="true"] {
+  outline: 2px dashed var(--green);
+  outline-offset: -2px;
+  background: #f1f7ef;
+}
+.lite-attachment-status,
+.lite-attachment-error {
+  margin: 1px 4px 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.lite-attachment-error {
+  color: #983e31;
+}
+.lite-attachment-list {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lite-draft-attachments {
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.lite-message-attachments {
+  flex-wrap: wrap;
+  margin-block: 3px;
+}
+.lite-attachment-list > li {
+  max-width: 100%;
+  min-width: 0;
+}
+.lite-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 12px;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.lite-draft-attachments > li {
+  flex: none;
+}
+.lite-attachment-name {
+  min-width: 0;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lite-attachment-format {
+  max-width: 8ch;
+  overflow: hidden;
+  color: var(--green);
+  font: var(--font-weight-emphasis, 600) 10px/1.3 var(--font-mono);
+}
+.lite-attachment-thumb {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.lite-message-attachments .lite-attachment-thumb {
+  width: auto;
+  max-width: 80px;
+  height: 45px;
+  object-fit: contain;
+}
+.lite-attachment-chip > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+.lite-attachment-chip > button .lite-icon {
+  width: 12px;
+  height: 12px;
+}
+@container composer (max-width: 310px) {
+  .lite-compose-actions:has(.lite-attach-button) {
+    grid-template-areas: "model access send" "speed speed send";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 2px;
+  }
+}
