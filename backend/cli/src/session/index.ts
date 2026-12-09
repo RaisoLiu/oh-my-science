@@ -32,6 +32,7 @@ import { UsageLogging } from "./usage-logging"
 import { SessionResearch } from "./research"
 import { AuthoritySignal } from "@/project/authority-signal"
 import { FileLease } from "@/util/file-lease"
+import { LiteRoles } from "@/config/lite-roles"
 
 export namespace Session {
   const log = Log.create({ service: "session" })
@@ -63,6 +64,58 @@ export namespace Session {
     return `${title} (fork #1)`
   }
 
+  const LiteModel = z
+    .object({
+      providerID: z.string().min(1).max(180),
+      modelID: z.string().min(1).max(256),
+      variant: z.string().min(1).max(80).optional(),
+    })
+    .strict()
+    .meta({ ref: "LiteConversationModel" })
+  export const LiteSettings = z
+    .object({
+      model: LiteModel.optional(),
+      roleModels: z
+        .record(
+          z
+            .string()
+            .regex(/^[a-z][a-z0-9-]{0,39}$/)
+            .refine((id) => id !== "main"),
+          LiteModel,
+        )
+        .optional(),
+      sshHostID: z.string().min(1).max(256).optional(),
+    })
+    .strict()
+    .meta({ ref: "LiteConversationSettings" })
+  export type LiteSettings = z.infer<typeof LiteSettings>
+  function changedModel(model: z.infer<typeof LiteModel>, prior?: z.infer<typeof LiteModel>) {
+    return (
+      model.providerID !== prior?.providerID || model.modelID !== prior?.modelID || model.variant !== prior?.variant
+    )
+  }
+
+  export async function validateLiteSettings(settings: LiteSettings, previous?: LiteSettings) {
+    if (settings.model && changedModel(settings.model, previous?.model))
+      await LiteRoles.validateModel({ id: "main", ...settings.model })
+    const changed = Object.entries(settings.roleModels ?? {}).filter(([id, model]) =>
+      changedModel(model, previous?.roleModels?.[id]),
+    )
+    if (changed.length) {
+      const { roles } = await LiteRoles.get()
+      for (const [id, model] of changed) {
+        if (!roles.some((role) => role.id === id))
+          throw new LiteRoles.InvalidSelection({ message: `Unknown project role: ${id}` })
+        await LiteRoles.validateModel({ id, ...model })
+      }
+    }
+    if (settings.sshHostID && settings.sshHostID !== previous?.sshHostID) {
+      const { ComputeSettings } = await import("@/server/routes/settings/compute")
+      if (!(await ComputeSettings.findSshHost(settings.sshHostID)))
+        throw new LiteRoles.InvalidSelection({ message: "The selected SSH host is no longer registered." })
+    }
+  }
+
   export const Info = z
     .object({
       id: Identifier.schema("session"),
@@ -73,6 +126,7 @@ export namespace Session {
         "Default tool directory: owned scratch or the existing project directory.",
       ),
       parentID: Identifier.schema("session").optional(),
+      liteSettings: LiteSettings.optional(),
       summary: z
         .object({
           additions: z.number(),
@@ -237,6 +291,7 @@ export namespace Session {
         title: z.string().optional(),
         permission: Info.shape.permission,
         workspace: Workspace.optional(),
+        liteSettings: Info.shape.liteSettings,
         workingRoot: SessionFilesystem.WorkingRoot.optional().describe(
           "Pin relative tool paths to a connected read/write folder, or to scratch. Omit for automatic.",
         ),
@@ -250,6 +305,7 @@ export namespace Session {
         title: input?.title,
         permission: input?.permission,
         workspace: input?.workspace,
+        liteSettings: input?.liteSettings,
         workingRoot: input?.workingRoot,
       })
     },
@@ -267,6 +323,7 @@ export namespace Session {
       const session = await createNext({
         directory: Instance.directory,
         title,
+        forkOf: original,
       })
       const msgs = await messages({ sessionID: input.sessionID })
       const idMap = new Map<string, string>()
@@ -375,6 +432,8 @@ export namespace Session {
     permission?: PermissionNext.Ruleset
     workspace?: Workspace
     workingRoot?: SessionFilesystem.WorkingRoot
+    liteSettings?: LiteSettings
+    forkOf?: Info
   }) {
     const id = Identifier.descending("session", input.id)
     const directory = Project.canonicalize(input.directory)
@@ -408,6 +467,7 @@ export namespace Session {
         instanceDirectory: Project.canonicalize(Instance.directory),
       })
     }
+    if (input.liteSettings) await validateLiteSettings(input.liteSettings)
     const result: Info = {
       id,
       slug: Slug.create(),
@@ -416,6 +476,7 @@ export namespace Session {
       directory,
       workspace: input.workspace ?? "isolated",
       parentID: input.parentID,
+      liteSettings: input.liteSettings ?? input.forkOf?.liteSettings,
       title: input.title ?? createDefaultTitle(!!input.parentID),
       permission: input.permission,
       time: {
@@ -462,6 +523,12 @@ export namespace Session {
   export const get = fn(Identifier.schema("session"), async (id) => {
     return bind(await load(id))
   })
+
+  export async function rootInfo(id: string): Promise<Info> {
+    let session = await get(id)
+    while (session.parentID) session = await get(session.parentID)
+    return session
+  }
 
   /** Keep a session-scoped write ordered with durable session removal. */
   export async function whilePresent<T>(id: string, operation: () => Promise<T>) {

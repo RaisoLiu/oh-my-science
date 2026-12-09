@@ -161,6 +161,19 @@ export namespace ComputeJobs {
   ])
   export type Target = z.infer<typeof Target>
 
+  /** A delegated worker runs for its root conversation, including after the owner changes its compute host. */
+  export async function conversationTarget(sessionID: string, requested?: Target): Promise<Target> {
+    if (requested && requested.kind !== "ssh") return requested
+    const { Session } = await import("../session")
+    const session = await Session.rootInfo(sessionID)
+    const host = session.liteSettings?.sshHostID
+    if (host && requested && requested.host_id !== host)
+      throw new Error(
+        "This SSH host differs from the one selected for the conversation. Use the conversation target or change it in conversation settings.",
+      )
+    return requested ?? (host ? { kind: "ssh", host_id: host } : { kind: "local" })
+  }
+
   export const Resources = z.object({
     cpus: z.number().int().min(1).max(1024).optional(),
     gpus: z.number().int().min(0).max(8).optional(),
@@ -3504,6 +3517,7 @@ export namespace ComputeJobs {
 
   export async function plan(input: Request, options: Options = {}): Promise<Plan> {
     const parsed = Request.parse(input)
+    if (parsed.target.kind === "ssh") await conversationTarget(parsed.sessionID, parsed.target)
     if (parsed.secret_refs?.length && parsed.target.kind !== "modal") {
       throw new Error("Trusted compute secret references are currently supported only by Modal")
     }
@@ -3587,6 +3601,7 @@ export namespace ComputeJobs {
 
   async function startAdmitted(input: Request, options: Options = {}): Promise<Job> {
     const parsed = Request.parse(input)
+    if (parsed.target.kind === "ssh") await conversationTarget(parsed.sessionID, parsed.target)
     if (parsed.secret_refs?.length && parsed.target.kind !== "modal") {
       throw new Error("Trusted compute secret references are currently supported only by Modal")
     }

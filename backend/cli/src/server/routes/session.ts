@@ -625,6 +625,7 @@ export const SessionRoutes = lazy(() =>
         "json",
         z.object({
           title: z.string().optional(),
+          liteSettings: Session.Info.shape.liteSettings,
           time: z
             .object({
               archived: z.number().optional(),
@@ -636,10 +637,15 @@ export const SessionRoutes = lazy(() =>
       async (c) => {
         const sessionID = c.req.valid("param").sessionID
         const updates = c.req.valid("json")
+        if (updates.liteSettings) {
+          const current = await Session.get(sessionID)
+          await Session.validateLiteSettings(updates.liteSettings, current.liteSettings)
+        }
 
         const updatedSession = await Session.update(
           sessionID,
           (session) => {
+            if (updates.liteSettings) session.liteSettings = updates.liteSettings
             if (updates.title !== undefined) {
               session.title = updates.title
             }

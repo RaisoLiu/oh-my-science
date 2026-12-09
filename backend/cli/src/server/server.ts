@@ -216,7 +216,8 @@ export namespace Server {
           if (err instanceof NamedError) {
             let status: ContentfulStatusCode
             if (err instanceof Storage.NotFoundError) status = 404
-            else if (err instanceof Provider.ModelNotFoundError) status = 400
+            else if (err instanceof Provider.ModelNotFoundError || err.name === "LiteSettingsSelectionError")
+              status = 400
             else if (err.name === "SessionFilesystemDeniedError") status = 403
             else if (err.name === "SessionFilesystemInvalidPathError" || err.name === "ForeignSessionEmptyError")
               status = 400

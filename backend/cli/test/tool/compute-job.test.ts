@@ -7,6 +7,7 @@ import { ModalUpload } from "../../src/compute/modal/upload"
 import { PermissionNext } from "../../src/permission/next"
 import { Instance } from "../../src/project/instance"
 import { Session } from "../../src/session"
+import { ComputeSettings } from "../../src/server/routes/settings/compute"
 import { SessionFilesystem } from "../../src/session/filesystem"
 import { Filesystem } from "../../src/util/filesystem"
 import { SafeFileIO } from "../../src/file/safe-io"
@@ -139,8 +140,110 @@ test("rejects ambiguous or invalid compute shapes with one copy-ready repair", a
       context("ses_validation", []),
     ),
   ).rejects.toThrow(
-    '{"action":"plan","name":"Environment probe","purpose":"Check the local runtime before starting work.","command":"python --version","target":{"kind":"local"}}',
+    '{"action":"plan","name":"Environment probe","purpose":"Check the runtime.","command":"python --version"}',
   )
+})
+
+test("routes compute plans by conversation and keeps SSH approvals bound to their host", async () => {
+  await using tmp = await tmpdir({ git: true })
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      await trustProject()
+      const add = async (label: string, verified = true) => {
+        const settings = await ComputeSettings.addSshHost({
+          label,
+          host: label + ".example.test",
+          concurrency: 1,
+          scheduler: "none",
+          workdir: "/scratch",
+          fingerprint: verified ? `SHA256:${"a".repeat(43)}` : undefined,
+          host_key: verified ? `ssh-ed25519 ${Buffer.from("fixture-key").toString("base64")}` : undefined,
+        })
+        return settings.ssh_hosts.at(-1)!
+      }
+      const first = await add("cluster-a")
+      const second = await add("cluster-b")
+      const unverified = await add("untested", false)
+      try {
+        const a = await Session.create({ liteSettings: { sshHostID: first.id } })
+        const b = await Session.create({ liteSettings: { sshHostID: second.id } })
+        const child = await Session.create({ parentID: b.id })
+        const tool = await createComputeJobTool().init()
+        const workload = {
+          name: "Calibration",
+          purpose: "Measure the available CPU.",
+          command: "uname -m",
+          uploads: [],
+        }
+        const local = await Session.create({})
+        expect(
+          (await tool.execute({ ...workload, action: "plan" }, context(local.id, []))).metadata.compute_job.plan
+            ?.provider,
+        ).toBe("local")
+        const unavailable = await Session.create({ liteSettings: { sshHostID: unverified.id } })
+        await expect(tool.execute({ ...workload, action: "start" }, context(unavailable.id, []))).rejects.toThrow(
+          "pin its SSH host key",
+        )
+        for (const [id, host] of [
+          [a.id, first],
+          [b.id, second],
+          [child.id, second],
+        ] as const) {
+          const ctx = context(id, [])
+          const targets = JSON.parse((await tool.execute({ action: "targets" }, ctx)).output)
+          expect(targets.default_target).toEqual({ kind: "ssh", host_id: host.id })
+          expect(targets.ssh).toMatchObject([{ host_id: host.id }])
+          const plan = await tool.execute({ ...workload, action: "plan" }, ctx)
+          expect(plan.metadata.compute_job.plan).toMatchObject({ provider: "ssh", host_id: host.id })
+        }
+        const ctx = context(a.id, [])
+        await expect(
+          tool.execute({ ...workload, action: "plan", target: { kind: "ssh", host_id: second.id } }, ctx),
+        ).rejects.toThrow("differs from the one selected")
+        expect(
+          (await tool.execute({ ...workload, action: "plan", target: { kind: "local" } }, ctx)).metadata.compute_job
+            .plan?.provider,
+        ).toBe("local")
+
+        await expect(
+          tool.execute(
+            { ...workload, action: "start" },
+            {
+              ...ctx,
+              ask: async (asked) => {
+                expect(asked.permission).toBe("remote_compute")
+                expect(asked.metadata.compute).toMatchObject({ provider: "ssh", host_id: first.id })
+                await Session.update(a.id, (row) => {
+                  row.liteSettings = { sshHostID: second.id }
+                })
+              },
+            },
+          ),
+        ).rejects.toThrow("changed during approval")
+
+        await expect(
+          tool.execute(
+            { ...workload, action: "start" },
+            {
+              ...ctx,
+              ask: async (asked) => {
+                expect(asked.metadata.compute).toMatchObject({ provider: "ssh", host_id: second.id })
+                await ComputeSettings.removeSshHost(second.id)
+              },
+            },
+          ),
+        ).rejects.toThrow("SSH compute profile was not found")
+        await expect(tool.execute({ ...workload, action: "plan" }, context(child.id, []))).rejects.toThrow(
+          "SSH compute profile was not found",
+        )
+      } finally {
+        await ComputeSettings.removeSshHost(first.id)
+        await ComputeSettings.removeSshHost(second.id)
+        await ComputeSettings.removeSshHost(unverified.id)
+      }
+    },
+  })
 })
 
 test("plans and starts a detached local job through the model-facing broker", async () => {

@@ -43,12 +43,6 @@ const log = Log.create({ service: "tool.task" })
 /** Whether someone can answer a question in this session: a client that shows
  * questions, not a headless run that answers them itself, and not a session
  * that denies the question tool (`openscience run` without --auto-approve). */
-/** The conversation that owns a session's subagent budget: its top-level ancestor. */
-async function rootSession(id: string): Promise<string> {
-  const info = await Session.get(id)
-  return info.parentID ? rootSession(info.parentID) : id
-}
-
 async function answerable(sessionID: string) {
   if (!["app", "cli", "desktop"].includes(Flag.OPENSCIENCE_CLIENT)) return false
   if (await headless(sessionID)) return false
@@ -716,10 +710,11 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         childSessionID: continuation?.id,
       })
       const profile = await LiteRoles.find(agent.name)
+      const roleModel = profile && (await Session.rootInfo(ctx.sessionID)).liteSettings?.roleModels?.[profile.id]
       const named = profile
         ? await LiteAssignment.pin(
             reserved.childSessionID,
-            profile,
+            roleModel ? { ...profile, ...roleModel, variant: roleModel.variant } : profile,
             leadModel,
             typeof ctx.extra?.variant === "string" ? ctx.extra.variant : undefined,
           )
@@ -774,7 +769,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         if (reserved.status === "completed") return undefined
         const record = await WorkerRecord.read(reserved.childSessionID)
         if (!record && (contract || override || !listed)) return undefined
-        const root = await rootSession(ctx.sessionID)
+        const root = (await Session.rootInfo(ctx.sessionID)).id
         const hasImages = attachments.some((attachment) => attachment.mime.startsWith("image/"))
         const promptTokens = Token.estimate(params.prompt)
         const pool = await SubagentBudget.inspect(root)
@@ -1223,7 +1218,7 @@ ${work.evidence}`,
                   : undefined
                 try {
                   // Keep progress and cancellation connected until the child settles.
-                  const root = await rootSession(ctx.sessionID)
+                  const root = (await Session.rootInfo(ctx.sessionID)).id
                   const wallet = assignment?.entry.route === SubagentBudget.WALLET
                   const bounded = await SubagentBudget.initialize(root, userLimits, { capOnly: wallet })
                   const unbounded = () =>
@@ -1348,7 +1343,7 @@ ${work.evidence}`,
             ? { root: budget.pool.rootSessionID, unit: budget.worker.unit }
             : limitReason === "budget_limit" || limitReason === "token_limit"
               ? {
-                  root: await rootSession(ctx.sessionID),
+                  root: (await Session.rootInfo(ctx.sessionID)).id,
                   unit: limitReason === "budget_limit" ? ("usd" as const) : ("tokens" as const),
                 }
               : undefined

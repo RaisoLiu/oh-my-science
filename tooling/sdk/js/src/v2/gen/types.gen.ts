@@ -1692,6 +1692,20 @@ export type EventCommandExecuted = {
   }
 }
 
+export type LiteConversationModel = {
+  providerID: string
+  modelID: string
+  variant?: string
+}
+
+export type LiteConversationSettings = {
+  model?: LiteConversationModel
+  roleModels?: {
+    [key: string]: LiteConversationModel
+  }
+  sshHostID?: string
+}
+
 export type PermissionAction = "allow" | "deny" | "ask"
 
 export type PermissionRule = {
@@ -1712,6 +1726,7 @@ export type Session = {
    */
   workspace?: "isolated" | "project"
   parentID?: string
+  liteSettings?: LiteConversationSettings
   summary?: {
     additions: number
     deletions: number
@@ -13889,6 +13904,7 @@ export type SessionCreateData = {
     title?: string
     permission?: PermissionRuleset
     workspace?: "isolated" | "project"
+    liteSettings?: LiteConversationSettings
     /**
      * Pin relative tool paths to a connected read/write folder, or to scratch. Omit for automatic.
      */
@@ -14021,6 +14037,7 @@ export type SessionGetResponse = SessionGetResponses[keyof SessionGetResponses]
 export type SessionUpdateData = {
   body?: {
     title?: string
+    liteSettings?: LiteConversationSettings
     time?: {
       archived?: number
       pinned?: number

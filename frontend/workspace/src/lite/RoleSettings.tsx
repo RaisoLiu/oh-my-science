@@ -208,7 +208,7 @@ export default function RoleSettings(props: {
   return (
     <section class="lite-roles" aria-label="Roles">
       <header>
-        <h2>Roles and models</h2>
+        <h2>Project roles and defaults</h2>
         <button type="button" disabled={s.pending} onClick={add}>
           Add worker
         </button>
@@ -503,7 +503,10 @@ export default function RoleSettings(props: {
                 onInput={(e) => set("context", e.currentTarget.value)}
               />
             </label>
-            <p>Enter a size to create a local Ollama model alias with this context window. Leave it blank to use the endpoint default.</p>
+            <p>
+              Enter a size to create a local Ollama model alias with this context window. Leave it blank to use the
+              endpoint default.
+            </p>
           </Show>
           <details>
             <summary>Supported reasoning levels (optional)</summary>

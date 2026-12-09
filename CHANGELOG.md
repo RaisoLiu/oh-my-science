@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Lite conversations can choose their own main, Reviewer, and worker models and reasoning levels. Select a saved SSH compute host in the same dialog to direct that conversation’s compute jobs.
+
 - Attach ZIP archives to a conversation using the paperclip or drag and drop. Reopen the conversation to download the original archive.
 
 - Lite accepts files and images in the message box through the attachment button, drag and drop, or clipboard paste. Sent messages retain the originals for download.

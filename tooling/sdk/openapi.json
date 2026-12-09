@@ -32664,6 +32664,9 @@
                       "project"
                     ]
                   },
+                  "liteSettings": {
+                    "$ref": "#/components/schemas/LiteConversationSettings"
+                  },
                   "workingRoot": {
                     "description": "Pin relative tool paths to a connected read/write folder, or to scratch. Omit for automatic.",
                     "anyOf": [
@@ -32927,6 +32930,9 @@
                 "properties": {
                   "title": {
                     "type": "string"
+                  },
+                  "liteSettings": {
+                    "$ref": "#/components/schemas/LiteConversationSettings"
                   },
                   "time": {
                     "type": "object",
@@ -69165,6 +69171,55 @@
           "properties"
         ]
       },
+      "LiteConversationModel": {
+        "type": "object",
+        "properties": {
+          "providerID": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "modelID": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "variant": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "providerID",
+          "modelID"
+        ],
+        "additionalProperties": false
+      },
+      "LiteConversationSettings": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/LiteConversationModel"
+          },
+          "roleModels": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,39}$"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LiteConversationModel"
+            }
+          },
+          "sshHostID": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false
+      },
       "PermissionAction": {
         "type": "string",
         "enum": [
@@ -69225,6 +69280,9 @@
           "parentID": {
             "type": "string",
             "pattern": "^ses.*"
+          },
+          "liteSettings": {
+            "$ref": "#/components/schemas/LiteConversationSettings"
           },
           "summary": {
             "type": "object",

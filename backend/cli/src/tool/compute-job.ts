@@ -48,9 +48,8 @@ const ACTION_DESCRIPTIONS = {
 
 const ACTION_EXAMPLES = {
   targets: '{"action":"targets"}',
-  plan: '{"action":"plan","name":"Environment probe","purpose":"Check the local runtime before starting work.","command":"python --version","target":{"kind":"local"}}',
-  start:
-    '{"action":"start","name":"Run analysis","purpose":"Produce the requested analysis output.","command":"python analysis.py","target":{"kind":"local"}}',
+  plan: '{"action":"plan","name":"Environment probe","purpose":"Check the runtime.","command":"python --version"}',
+  start: '{"action":"start","name":"Run analysis","purpose":"Produce results.","command":"python analysis.py"}',
   list: '{"action":"list","limit":20}',
   status: '{"action":"status","job_id":"job_..."}',
   wait: '{"action":"wait","job_id":"job_...","seconds":600}',
@@ -86,7 +85,7 @@ const ComputeWorkload = z
       .describe(
         'Directory the job runs in, relative to Session scratch or Project files, e.g. "autoresearch_churn" with command "python train.py". Uses the scratch copy when it exists, else snapshots the Project-files directory (never its root). Omit for the workspace root.',
       ),
-    target: ComputeTarget,
+    target: ComputeTarget.optional(),
     resources: JobBroker.Resources.optional(),
     modules: z.array(z.string().trim().min(1).max(240)).max(64).optional(),
     container: z.string().trim().min(1).max(2_000).optional(),
@@ -182,7 +181,7 @@ export const ComputeJobParameters = z
     purpose: ComputeWorkload.shape.purpose.optional(),
     command: ComputeWorkload.shape.command.optional(),
     cwd: ComputeWorkload.shape.cwd,
-    target: ComputeWorkload.shape.target.optional(),
+    target: ComputeWorkload.shape.target,
     resources: ComputeWorkload.shape.resources,
     modules: ComputeWorkload.shape.modules,
     container: ComputeWorkload.shape.container,
@@ -643,7 +642,7 @@ async function stageProjectDirectory(input: {
 }
 
 async function request(
-  input: Extract<Input, { action: "plan" | "start" }>,
+  input: Extract<Input, { action: "plan" | "start" }> & { target: JobBroker.Target },
   sessionID: string,
   options: ResolvedOptions,
   capability?: JobBroker.CapabilityBinding,
@@ -884,8 +883,8 @@ export function createComputeJobTool(base?: JobBroker.Options) {
     description: [
       "Detached local, SSH/scheduler, and Modal jobs; prefer Python/R for interactive work.",
       "Use targets to discover, plan to preview, start to dispatch, and wait instead of shell polling. A start that settles within 30 s returns the job's outcome, output tail and deliveries in that one step; a longer job wakes you when it ends. list/status/logs/artifacts inspect jobs; cancel, retry_delivery, and release manage them.",
-      "plan/start require name, purpose, command, and target. Remote starts require scoped approval. Other job actions use job_id.",
-      'Example: {"action":"start","name":"Analysis","purpose":"Produce results","command":"python analysis.py","target":{"kind":"local"}}.',
+      "plan/start need name, purpose and command. Omit target for the conversation’s SSH host or local default. Remote starts require approval. Other job actions use job_id.",
+      'Example: {"action":"start","name":"Analysis","purpose":"Produce results","command":"python analysis.py"}.',
       'Use "action", never "operation"; target is an object, never a JSON string. Never call Modal SDK/CLI directly.',
     ].join("\n"),
     parameters: ComputeJobParameters,
@@ -895,9 +894,13 @@ export function createComputeJobTool(base?: JobBroker.Options) {
       const input: Input = ComputeJobActionParameters.parse(value)
       if (input.action === "targets") {
         const resolved = await options(ctx.sessionID, base)
+        const preferred = await JobBroker.conversationTarget(ctx.sessionID)
+        const hosts = (resolved.hosts ?? []).filter((host) => preferred.kind !== "ssh" || host.id === preferred.host_id)
+        const sshReady = hosts.some((host) => host.fingerprint && host.host_key)
         const output = {
+          default_target: preferred,
           local: { kind: "local", label: "This computer", interactive: false },
-          ssh: (resolved.hosts ?? []).map((host) => ({
+          ssh: hosts.map((host) => ({
             kind: "ssh",
             host_id: host.id,
             label: host.label,
@@ -923,25 +926,29 @@ export function createComputeJobTool(base?: JobBroker.Options) {
               gpu: "Set gpu to a Modal GPU type (T4, L4, A10, L40S, A100, A100-80GB, H100, H200, B200; 'H100:2' for two), or none for CPU-only discovery. Modal may upgrade A100 to 80 GB and H100 to H200.",
             },
           },
-          capabilities: resolved.capabilities,
+          capabilities: resolved.capabilities?.filter(
+            (item) => preferred.kind !== "ssh" || item.kind !== "ssh" || item.id === preferred.host_id,
+          ),
           // One preflight answer instead of facts scattered over settings:
           // whether a job could run, download, and reach a model API.
           readiness: (() => {
             const configured = Boolean(resolved.modal && resolved.resolveCredentials)
             const network = resolved.modal?.network === "unrestricted"
+            const ready = (() => {
+              if (preferred.kind === "ssh")
+                return sshReady ? "selected SSH host is ready" : "selected SSH host is missing or unverified"
+              if (configured) return network ? "yes" : "only jobs that need no downloads and no network"
+              return sshReady ? "verified SSH hosts available" : "no remote target; local jobs only"
+            })()
             const secrets = (resolved.capabilities ?? []).find((target) => target.kind === "modal")?.secret_refs ?? []
             return {
-              remote_compute_configured: configured,
-              outbound_network: network ? "enabled" : "blocked",
-              downloads_permitted: network,
+              remote_compute_configured: configured || sshReady,
+              outbound_network: preferred.kind === "ssh" ? "depends on the SSH host" : network ? "enabled" : "blocked",
+              downloads_permitted: preferred.kind === "ssh" ? undefined : network,
               secret_refs_available: secrets,
               credential_forwarding:
                 "Only the listed secret_refs can be placed in a job. Provider API keys saved for chat (OpenRouter, OpenAI, Anthropic, Google) are not forwarded; a job that must call a model API needs a key the user provides for it.",
-              ready_to_execute: configured
-                ? network
-                  ? "yes"
-                  : "only jobs that need no downloads and no network"
-                : "no remote target; local jobs only",
+              ready_to_execute: ready,
             }
           })(),
         }
@@ -956,8 +963,9 @@ export function createComputeJobTool(base?: JobBroker.Options) {
         const resolved = await options(ctx.sessionID, base)
         const capability = JobBroker.CapabilityBinding.safeParse(ctx.extra?.scientificCapability)
         const capabilityExecution = JobBroker.CapabilityExecution.safeParse(ctx.extra?.scientificCapabilityExecution)
+        const target = input.target ?? (await JobBroker.conversationTarget(ctx.sessionID))
         const prepared = await request(
-          input,
+          { ...input, target },
           ctx.sessionID,
           resolved,
           capability.success ? capability.data : undefined,
@@ -1029,9 +1037,15 @@ export function createComputeJobTool(base?: JobBroker.Options) {
                 : [plan.digest, ...(proposed !== undefined ? [ComputeAllowance.pattern(proposed)] : [])],
           metadata: approval,
         })
+        if (plan.provider === "ssh" && !input.target) {
+          const current = await JobBroker.conversationTarget(ctx.sessionID)
+          if (current.kind !== "ssh" || current.host_id !== plan.host_id)
+            throw new Error("The conversation’s SSH host changed during approval. Prepare a new plan.")
+        }
+        const dispatch = plan.provider === "ssh" ? await options(ctx.sessionID, base) : resolved
         const job = await JobBroker.start(
           { ...value, approval: plan.provider === "local" ? undefined : plan.digest },
-          resolved,
+          dispatch,
         )
         const complete: Metadata = { ...metadata, compute_job: { action: input.action, plan, job }, job }
         ctx.metadata({ title: `Compute job: ${input.name}`, metadata: complete })

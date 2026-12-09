@@ -42,6 +42,8 @@ const Thread = lazy(() => import("./Thread"))
 const QuoteNotes = lazy(() => import("./QuoteNotes"))
 const DraftNotes = lazy(() => import("./DraftNotes"))
 import { conversationIcon } from "./conversation-icon"
+import { loadNewSettings, storeNewSettings, type ConversationSettings } from "./conversation-settings"
+const ConversationSettingsDialog = lazy(() => import("./ConversationSettings"))
 import type { ConversationManagement, ConversationChange } from "./ConversationManager"
 const ConversationManager = lazy(() => import("./ConversationManager"))
 import { idleRate, type RateDisplay } from "./throughput"
@@ -87,6 +89,9 @@ function App() {
     recentLimit: 16,
     moreRecent: false,
     management: undefined as ConversationManagement | undefined,
+    editingSettings: false,
+    managingConnections: false,
+    newSettings: {} as Record<string, ConversationSettings | undefined>,
     drafts: {} as Record<string, ConversationDraft>,
     resolvingDraft: "",
     readOwners: {} as Record<string, string | undefined>,
@@ -128,6 +133,27 @@ function App() {
   })
   const session = createMemo(() => state.sessions.find((s) => s.id === state.sessionID))
   const conversationTitle = () => session()?.title || "New conversation"
+  const settings = () => (state.sessionID ? session()?.liteSettings : state.newSettings[state.projectID])
+  const mainModel = () => settings()?.model ?? state.profile
+
+  async function saveSettings(projectID: string, id: string, value: ConversationSettings) {
+    const a = api()
+    if (!a || projectID !== state.projectID || id !== state.sessionID)
+      throw new Error("The conversation changed. Reopen its settings.")
+    if (!id) {
+      const draft = Object.keys(value).length ? value : undefined
+      set("newSettings", projectID, reconcile(draft))
+      storeNewSettings(projectID, draft)
+      return
+    }
+    const updated = (
+      await (await a.client()).session.update({ sessionID: id, liteSettings: value }, { throwOnError: true })
+    ).data
+    if (projectID === state.projectID) {
+      ++recentRequest
+      set("sessions", (row) => row.id === id, reconcile(updated))
+    }
+  }
   const advanced = () => {
     const panel = state.panel
     return panel === "settings" || panel === "projects" || panel === "tools" ? panel : undefined
@@ -394,6 +420,8 @@ function App() {
       resolvingFile: false,
       sessionID: id,
       resolvingDraft: "",
+      editingSettings: false,
+      managingConnections: false,
       draggingFiles: false,
       run: "",
       runMessageID: "",
@@ -419,6 +447,7 @@ function App() {
   async function chooseProject(id: string, preferred?: string, push = true) {
     navigation++
     tabs.activateProject(id)
+    if (!state.newSettings[id]) set("newSettings", id, loadNewSettings(id))
     const gen = ++generation
     const before = currentKey()
     const wasLoading = !state.projectID
@@ -432,6 +461,8 @@ function App() {
       recentLimit: 16,
       moreRecent: false,
       management: undefined,
+      editingSettings: false,
+      managingConnections: false,
       ...(push ? { panel: undefined } : {}),
       profile: undefined,
       run: "",
@@ -541,6 +572,7 @@ function App() {
     const key = currentKey()
     const initial = state.sessionID
     const activeRun = state.run
+    const initialSettings = state.newSettings[pid]
     const originalKey = pendingKey(pid, initial)
     const saved = getPending(originalKey)
     const fileIDs = submitted.attachments.map((file) => file.id)
@@ -584,8 +616,13 @@ function App() {
         const row = (
           await (
             await a.client()
-          ).session.create({ id, workspace: "project", title: label.slice(0, 76) }, { throwOnError: true })
+          ).session.create(
+            { id, workspace: "project", title: label.slice(0, 76), liteSettings: initialSettings },
+            { throwOnError: true },
+          )
         ).data
+        set("newSettings", pid, undefined)
+        storeNewSettings(pid)
         if (route === navigation && pid === state.projectID && !state.sessionID) {
           // Typing can continue while the server allocates the conversation.
           moveDraft(key, pid + ":" + id)
@@ -928,6 +965,31 @@ function App() {
           )
         }}
       </Show>
+      <Show when={state.editingSettings && api()} keyed>
+        {(a) => {
+          const projectID = state.projectID
+          const id = state.sessionID
+          const route = navigation
+          return (
+            <Suspense>
+              <ConversationSettingsDialog
+                api={a}
+                initial={settings() ?? {}}
+                projectModel={state.profile}
+                managing={state.managingConnections && state.panel === "settings"}
+                onManage={(panel) => {
+                  set("managingConnections", true)
+                  openSettings(panel, panel === "compute" ? "compute-remote-hosts" : undefined)
+                }}
+                onClose={() => {
+                  if (navigation === route) set({ editingSettings: false, managingConnections: false })
+                }}
+                onSave={(value) => saveSettings(projectID, id, value)}
+              />
+            </Suspense>
+          )
+        }}
+      </Show>
       <main ref={conversation} class="lite-main" id="lite-conversation">
         <header class="lite-top">
           <button class="lite-mobile-menu" onClick={() => set("mobileNav", true)} aria-label="Open navigation">
@@ -1177,13 +1239,23 @@ function App() {
               <button
                 type="button"
                 class="lite-model"
-                title="Configure roles and models"
-                onClick={() => openPanel("roles")}
+                title="Conversation settings"
+                aria-label="Conversation settings"
+                aria-haspopup="dialog"
+                disabled={state.resolving || state.sending}
+                onClick={() => {
+                  if (!api()) {
+                    set("projectForm", true)
+                    return
+                  }
+                  set({ editingSettings: true, managingConnections: false })
+                }}
               >
                 <LiteIcon name="Cpu" />
                 <span>
-                  {state.profile?.modelID || "Main model"}
-                  <Show when={state.profile?.variant}> · {state.profile!.variant}</Show>
+                  {mainModel()?.modelID || "Main model"}
+                  <Show when={mainModel()?.variant}>{(v) => " · " + v()}</Show>
+                  <Show when={settings()?.sshHostID}> · SSH</Show>
                 </span>
                 <LiteIcon name="ChevronDown" />
               </button>

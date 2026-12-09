@@ -179,6 +179,7 @@ import type {
   KernelsStatusResponses,
   KernelsStopByIdResponses,
   KernelsStopResponses,
+  LiteConversationSettings,
   LiteratureSearchResponses,
   LspStatusResponses,
   McpAddErrors,
@@ -5271,6 +5272,7 @@ export class Session extends HeyApiClient {
       title?: string
       permission?: PermissionRuleset
       workspace?: "isolated" | "project"
+      liteSettings?: LiteConversationSettings
       workingRoot?: "scratch" | string
     },
     options?: Options<never, ThrowOnError>,
@@ -5286,6 +5288,7 @@ export class Session extends HeyApiClient {
             { in: "body", key: "title" },
             { in: "body", key: "permission" },
             { in: "body", key: "workspace" },
+            { in: "body", key: "liteSettings" },
             { in: "body", key: "workingRoot" },
           ],
         },
@@ -5392,6 +5395,7 @@ export class Session extends HeyApiClient {
       sessionID: string
       directory?: string
       title?: string
+      liteSettings?: LiteConversationSettings
       time?: {
         archived?: number
         pinned?: number
@@ -5407,6 +5411,7 @@ export class Session extends HeyApiClient {
             { in: "path", key: "sessionID" },
             { in: "query", key: "directory" },
             { in: "body", key: "title" },
+            { in: "body", key: "liteSettings" },
             { in: "body", key: "time" },
           ],
         },

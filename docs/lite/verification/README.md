@@ -1,5 +1,13 @@
 # OpenScience Lite 實測紀錄
 
+## 每個對話的模型與 SSH 主機
+
+同一專案的兩個對話使用不同的主模型、推理強度與 SSH 主機。測試從兩個實際送到本機測試供應商的請求核對模型，重新整理後再讀取對話設定。另以自動 Reviewer 與具名 Worker 實際執行任務，核對子對話的模型與推理強度。[對話設定截圖](lite-conversation-model-ssh.png)
+
+遠端運算以兩個臨時的本機 OpenSSH 服務驗證。兩個服務各有自己的連接埠、主機金鑰及遠端工作目錄。兩個對話透過 `compute_job` 送出未指定目標的工作，分別完成核准與執行，並從各自選取的主機取回結果。這次測試使用臨時金鑰。
+
+49 個 Lite Chromium 測試全部通過，包含對話設定隔離、自動 Reviewer 與具名 Worker 的模型選擇，以及手機登錄 SSH 主機後保留對話草稿。[測試報告截圖](lite-conversation-settings-tests.png)
+
 ## 對話附件與封存
 
 透過迴紋針上傳含 CSV 的 ZIP。測試將對話工作區中的副本、重開對話後下載的 ZIP 與原檔逐位元組比對，三份內容一致。[ZIP 附件實測截圖](lite-zip-attachment.png)

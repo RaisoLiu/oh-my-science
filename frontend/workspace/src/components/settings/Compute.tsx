@@ -1014,6 +1014,7 @@ const Compute: Component = () => {
           </Section>
 
           <Section
+            id="compute-remote-hosts"
             title="Remote hosts"
             description="Pin a host key, then dispatch staged jobs through your active SSH agent. A selected identity file and data-only ProxyJump are optional."
           >

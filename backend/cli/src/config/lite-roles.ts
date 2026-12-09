@@ -1,10 +1,12 @@
 import z from "zod"
+import { NamedError } from "@synsci/util/error"
 import { Instance } from "@/project/instance"
 import { Storage } from "@/storage/storage"
 import type { PermissionNext } from "@/permission/next"
 import { Wildcard } from "@/util/wildcard"
 
 export namespace LiteRoles {
+  export const InvalidSelection = NamedError.create("LiteSettingsSelectionError", z.object({ message: z.string() }))
   export const Role = z
     .object({
       id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
@@ -102,14 +104,14 @@ export namespace LiteRoles {
     if (Buffer.byteLength(text) > 256 * 1024) throw new Error("Selected skills exceed 256 KiB")
     return text
   }
-  export async function validateModel(role: Role) {
+  export async function validateModel(role: Pick<Role, "id" | "providerID" | "modelID" | "variant">) {
     if (!role.providerID || !role.modelID) return
     const { Provider } = await import("@/provider/provider")
     const model = await Provider.getModel(role.providerID, role.modelID)
     if (role.variant && !Object.hasOwn(model.variants ?? {}, role.variant))
-      throw new Error(`Model ${role.modelID} does not offer ${role.variant}`)
+      throw new InvalidSelection({ message: `Model ${role.modelID} does not offer ${role.variant}` })
     if (role.id !== "reviewer" && !model.capabilities.toolcall)
-      throw new Error(`Model ${role.modelID} does not support tool calls`)
+      throw new InvalidSelection({ message: `Model ${role.modelID} does not support tool calls` })
     return { providerID: role.providerID, modelID: role.modelID }
   }
 }

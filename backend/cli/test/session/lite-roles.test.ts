@@ -11,6 +11,7 @@ import { Config } from "../../src/config/config"
 import { PermissionNext } from "../../src/permission/next"
 import { Agent } from "../../src/agent/agent"
 import { Session } from "../../src/session"
+import { Server } from "../../src/server/server"
 import { Identifier } from "../../src/id/id"
 import { TaskTool } from "../../src/tool/task"
 import { SessionFilesystem } from "../../src/session/filesystem"
@@ -82,6 +83,48 @@ test("save main and reviewer on one model with distinct efforts, pin a child, re
       expect((await LiteRoles.get()).roles[2].variant).toBe("high")
     },
   })
+})
+
+test("session settings round-trip independently, validate replacements atomically and cannot be edited from a different project", async () => {
+  await using project = await tmpdir({ git: true, config: fixture })
+  await using other = await tmpdir({ git: true, config: fixture })
+  const request = (method: string, route: string, body?: unknown, directory = project.path) =>
+    Server.App().request(`http://localhost/session${route}?directory=${encodeURIComponent(directory)}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  const model = { providerID: "fixture", modelID: "test", variant: "high" }
+  const settings = { model, roleModels: { worker: { ...model, variant: "low" } } }
+  const created = await request("POST", "", { title: "First", liteSettings: settings })
+  expect(created.status).toBe(200)
+  const first = Session.Info.parse(await created.json())
+  expect(first.liteSettings).toEqual(settings)
+  const second = Session.Info.parse(await (await request("POST", "", { title: "Second" })).json())
+  const route = "/" + first.id
+  const invalidID = Identifier.descending("session")
+  expect((await request("POST", "", { id: invalidID, liteSettings: { sshHostID: "missing-host" } })).status).toBe(400)
+  expect((await request("GET", "/" + invalidID)).status).toBe(404)
+  for (const invalid of [
+    { model: { ...model, variant: "missing-effort" } },
+    { roleModels: { main: model } },
+    { roleModels: { unknown: model } },
+    { roleModels: { reviewer: { ...model, modelID: "not-in-the-catalog" } } },
+    { sshHostID: "missing-host" },
+  ]) {
+    expect((await request("PATCH", route, { title: "Rejected", liteSettings: invalid })).status).toBe(400)
+  }
+  const fork = Session.Info.parse(await (await request("POST", route + "/fork", {})).json())
+  expect(fork.liteSettings).toEqual(settings)
+  const crossing = await request("PATCH", route, { liteSettings: {} }, other.path)
+  expect(crossing.status).toBe(404)
+  expect(await (await request("GET", route)).json()).toMatchObject({ title: "First", liteSettings: settings })
+  expect((await request("PATCH", route, { liteSettings: {} })).status).toBe(200)
+  expect((await (await request("GET", route)).json()).liteSettings).toEqual({})
+  const retry = await request("POST", "", { id: first.id, liteSettings: settings })
+  expect((await retry.json()).liteSettings).toEqual({})
+  expect((await (await request("GET", "/" + second.id)).json()).liteSettings).toBeUndefined()
+  expect((await (await request("GET", "/" + fork.id)).json()).liteSettings).toEqual(settings)
 })
 
 test("local endpoint registration keeps equal-port hosts distinct and exposes declared efforts", async () => {

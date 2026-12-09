@@ -16,6 +16,7 @@ import { RuntimeEvents } from "./events"
 import { runAutomaticReview } from "./lite-auto-review"
 import { LiteRoles } from "@/config/lite-roles"
 import { Agent } from "@/agent/agent"
+import { Provider } from "@/provider/provider"
 import { PermissionNext } from "@/permission/next"
 
 export namespace RuntimeRuns {
@@ -287,16 +288,25 @@ export namespace RuntimeRuns {
     let profileSystem: string | undefined
     if (input.lite) {
       const main = (await LiteRoles.get()).roles.find((r) => r.id === "main")!
-      const same = !input.model || (input.model.providerID === main.providerID && input.model.modelID === main.modelID)
-      const variant = input.variant ?? (same ? main.variant : undefined)
-      const selection = await LiteRoles.validateModel({ ...main, ...(input.model ?? {}), variant })
+      const preferred = session.liteSettings?.model ?? main
+      const same =
+        !input.model || (input.model.providerID === preferred.providerID && input.model.modelID === preferred.modelID)
+      const variant = input.variant ?? (same ? preferred.variant : undefined)
+      const selection = await LiteRoles.validateModel({ ...preferred, id: main.id, ...input.model, variant })
       input.model ??= selection
+      if (!input.model && session.liteSettings)
+        input.model = (await Agent.get(agent)).model ?? (await Provider.defaultModel())
       input.variant = variant
       if (main.skills.length)
         profileSystem = await LiteRoles.instructions(
           main,
           PermissionNext.merge((await Agent.get(agent)).permission, session.permission ?? []),
         )
+      if (session.liteSettings?.sshHostID) {
+        const compute =
+          "This conversation has a selected SSH compute host. For remote computation, use compute_job and omit its target to use that host. The ordinary shell runs locally."
+        profileSystem = profileSystem ? profileSystem + "\n\n" + compute : compute
+      }
     }
     const active = await RuntimeEvents.activeRun(input.sessionID)
     const busy = (() => {

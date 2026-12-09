@@ -1,0 +1,41 @@
+.lite-conversation-settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lite-conversation-settings label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lite-conversation-settings select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 7px;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 14px;
+}
+.lite-conversation-settings .lite-settings-link {
+  justify-self: start;
+  color: var(--green);
+  padding: 0;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.lite-conversation-settings .lite-settings-save {
+  background: var(--green);
+  color: white;
+}
+.lite-conversation-settings [role="alert"] {
+  margin: 5px 0;
+  color: #8a332c;
+}
