@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
+import path from "node:path"
+import { TextReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js"
 import { expect, test } from "./fixtures"
 import { createSdk } from "./utils"
 
@@ -136,4 +138,37 @@ test("keep attachments with their conversation and show which file the composer 
   await expect(preview).toBeVisible()
   await page.getByRole("button", { name: "Remove measurement.PNG", exact: true }).click()
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled()
+})
+
+test("upload a ZIP, reopen the conversation and download the original archive", async ({ page }, info) => {
+  const project = (await createSdk().global.project.create({ name: "Pendulum lab" })).data!
+  const sdk = createSdk(project.worktree)
+  const session = (await sdk.session.create({ title: "Pendulum measurements" })).data!
+  const writer = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false })
+  await writer.add("trials/readings.csv", new TextReader(csv.toString()))
+  const bytes = Buffer.from(await writer.close())
+  const filename = "pendulum-trials.zip"
+
+  await page.goto(`/lite?project=${project.id}&session=${session.id}`)
+  const picker = page.waitForEvent("filechooser")
+  await page.getByRole("button", { name: "Attach files", exact: true }).click()
+  await (await picker).setFiles({ name: filename, mimeType: "application/x-zip-compressed", buffer: bytes })
+  await expect(page.getByRole("button", { name: "Remove " + filename })).toBeVisible()
+  await page.getByRole("button", { name: "Send", exact: true }).click()
+  const attachment = page
+    .getByRole("list", { name: "Message attachments" })
+    .getByRole("link", { name: "Download " + filename })
+  await expect(attachment).toBeVisible()
+  const { workspace } = (await sdk.session.filesystem.list({ sessionID: session.id })).data!
+  const copies = (await readdir(workspace.scratchRoot)).filter((name) => name.endsWith(filename))
+  expect(copies).toHaveLength(1)
+  expect(await readFile(path.join(workspace.scratchRoot, copies[0]!))).toEqual(bytes)
+
+  await page.reload()
+  const download = page.waitForEvent("download")
+  await attachment.click()
+  const result = await download
+  expect(result.suggestedFilename()).toBe(filename)
+  expect(await readFile((await result.path())!)).toEqual(bytes)
+  await page.screenshot({ path: info.outputPath("lite-zip-attachment.png") })
 })

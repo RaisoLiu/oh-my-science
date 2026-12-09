@@ -26,6 +26,14 @@ describe("prompt attachments", () => {
     expect(attachmentMime({ name: "unknown.constructor", type: "" })).toBeUndefined()
   })
 
+  test("offers ZIP archives in the picker and recognizes them across browser MIME conventions", () => {
+    expect(ATTACHMENT_ACCEPT.split(",")).toContain(".zip")
+    expect(attachmentMime({ name: "bundle", type: "application/zip" })).toBe("application/zip")
+    for (const type of ["", "application/octet-stream", "application/x-zip-compressed"]) {
+      expect(attachmentMime({ name: "measurements.ZIP", type })).toBe("application/zip")
+    }
+  })
+
   test("formats visible attachment sizes", () => {
     expect(attachmentSize(812)).toBe("812 B")
     expect(attachmentSize(12_288)).toBe("12 KB")

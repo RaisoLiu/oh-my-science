@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Attach ZIP archives to a conversation using the paperclip or drag and drop. Reopen the conversation to download the original archive.
+
 - Lite accepts files and images in the message box through the attachment button, drag and drop, or clipboard paste. Sent messages retain the originals for download.
 - The Lite sidebar now lets you archive and restore conversations, or permanently delete a conversation after confirmation.
 

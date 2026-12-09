@@ -2,6 +2,8 @@
 
 ## 對話附件與封存
 
+透過迴紋針上傳含 CSV 的 ZIP。測試將對話工作區中的副本、重開對話後下載的 ZIP 與原檔逐位元組比對，三份內容一致。[ZIP 附件實測截圖](lite-zip-attachment.png)
+
 45 個 Lite Chromium 測試全部通過，涵蓋桌面與手機版面。[Playwright 測試報告截圖](lite-attachment-tests.png)
 
 瀏覽器測試透過選檔和拖放，在同一則訊息附上 PNG、CSV 與文字檔。本機測試模型收到 PNG 位元組和文字檔內的指定句子後才會回覆。重開對話後，下載的 CSV 與原檔逐位元組相同。另有測試直接貼上截圖並單獨送出，以及在傳送中斷後重新整理，取回附件再用同一個請求 ID 重送。[送出前的附件](lite-composer-attachments.png) · [重開對話後的附件](lite-attachment-history.png)

@@ -4,6 +4,7 @@ const images = ["image/png", "image/jpeg", "image/gif", "image/webp"]
 const direct = new Set([
   ...images,
   "application/pdf",
+  "application/zip",
   "text/markdown",
   "text/plain",
   "text/csv",
@@ -17,6 +18,7 @@ const extensions: Record<string, string> = {
   gif: "image/gif",
   webp: "image/webp",
   pdf: "application/pdf",
+  zip: "application/zip",
   md: "text/markdown",
   markdown: "text/markdown",
   txt: "text/plain",
