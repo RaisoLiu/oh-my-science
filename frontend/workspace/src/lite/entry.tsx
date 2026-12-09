@@ -1144,6 +1144,8 @@ function App() {
                   project={state.projectID}
                   directory={project()!.worktree}
                   sessionID={id}
+                  scroller={transcript}
+                  onBrowseHistory={() => (follow = false)}
                   workersMount={workersList}
                   workersOpen={state.headerPanel === "workers"}
                   runMessageID={state.runMessageID}

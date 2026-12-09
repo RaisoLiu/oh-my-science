@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid-js"
+import { batch, createEffect, createMemo, For, Show, Suspense, lazy, onCleanup, onMount } from "solid-js"
 import { taskPhase, writtenFiles, type TaskPhase } from "@synsci/ui/tool-display"
 import { workspaceReceiptPath } from "@/utils/markdown-assets"
 import { isContinuationCarrier, wakeLabel } from "@synsci/ui/session-turn-carrier"
@@ -184,12 +184,15 @@ function Messages(props: {
 }
 
 type HistoryRow = SessionMessagesResponse[number] & { id: string }
+const historyPageSize = 36
 
 export default function Thread(props: {
   api: ProjectApi
   project: string
   directory: string
   sessionID: string
+  scroller: HTMLDivElement
+  onBrowseHistory: () => void
   workersMount: HTMLDivElement
   workersOpen: boolean
   onFile: (path: string, ownerSession: string) => void
@@ -214,7 +217,9 @@ export default function Thread(props: {
     error: "",
     initial: true,
     more: false,
-    limit: 36,
+    limit: historyPageSize,
+    loadingOlder: false,
+    olderError: "",
     sample: { messageID: "", time: 0 },
   })
   const activeReply = createMemo(() => {
@@ -293,12 +298,27 @@ export default function Thread(props: {
     directory: props.directory,
     fetch: openscienceFetch,
   })
-  async function historyRows(id = props.sessionID, limit = s.limit) {
+  async function historyRows(id: string, limit: number) {
     const { data } = await (
       await props.api.client()
     ).session.messages({ sessionID: id, limit }, { throwOnError: true, signal: abort.signal })
     // Stable row and part IDs preserve the browser's text selection across history refreshes.
     return data.map((row) => ({ ...row, id: row.info.id }))
+  }
+  let historyVersion = 0
+  async function refreshHistory() {
+    const version = ++historyVersion
+    const limit = Math.max(s.limit, s.rows.length)
+    const rows = await historyRows(props.sessionID, limit + 1)
+    if (abort.signal.aborted || historyVersion !== version) return
+    const recent = rows.slice(-limit)
+    // A shorter refresh can finish after the reader has expanded the window.
+    const prefix = rows.length > limit ? s.rows.filter((row) => row.id < recent[0].id) : []
+    batch(() => {
+      set("rows", reconcile([...prefix, ...recent]))
+      if (!prefix.length) set("more", rows.length > limit)
+      set("limit", Math.max(s.limit, limit))
+    })
   }
   async function loadChildren() {
     const [children, status] = await Promise.all([
@@ -395,10 +415,8 @@ export default function Thread(props: {
   }
   async function baseline() {
     const cursor = await readState()
-    const rows = await historyRows()
+    await refreshHistory()
     if (abort.signal.aborted) return cursor
-    set("rows", reconcile(rows))
-    set("more", rows.length === s.limit)
     set("initial", false)
     await loadChildren()
     return cursor
@@ -481,11 +499,7 @@ export default function Thread(props: {
         props.onState("Accepted")
       } else {
         props.onChange()
-        void historyRows()
-          .then((rows) => {
-            if (!abort.signal.aborted) set("rows", reconcile(rows))
-          })
-          .catch(() => undefined)
+        void refreshHistory().catch(() => undefined)
       }
     }
   }
@@ -526,26 +540,79 @@ export default function Thread(props: {
       }
     }
   }
-  onMount(() => void listen())
+  onMount(() => {
+    const scroller = props.scroller
+    let previous = scroller.scrollTop
+    const scroll = () => {
+      const top = Math.max(0, scroller.scrollTop)
+      const up = top < previous
+      previous = top
+      if (up && top <= 160 && !s.olderError) void older()
+    }
+    const wheel = (e: WheelEvent) => {
+      // A page of hidden tool steps can fit without emitting a scroll event.
+      if (scroller.scrollTop <= 0 && e.deltaY < 0 && !e.ctrlKey && !s.olderError) void older()
+    }
+    scroller.addEventListener("scroll", scroll, { passive: true })
+    scroller.addEventListener("wheel", wheel, { passive: true })
+    onCleanup(() => {
+      scroller.removeEventListener("scroll", scroll)
+      scroller.removeEventListener("wheel", wheel)
+    })
+    void listen()
+  })
   onCleanup(() => {
     abort.abort()
     eventStream?.abort()
     clearTimeout(refreshTimer)
   })
   async function older() {
-    const rows = await historyRows(props.sessionID, s.limit + 36)
-    if (abort.signal.aborted) return
-    set("limit", s.limit + 36)
-    // Preserve any newer parts delivered while reading the longer history.
-    const previous = new Set(s.rows.map((r) => r.info.id))
-    set("rows", [...rows.filter((r) => !previous.has(r.info.id)), ...s.rows])
-    set("more", rows.length === s.limit)
+    const first = s.rows[0]?.id
+    if (!s.more || !first) return
+    props.onBrowseHistory()
+    if (s.loadingOlder) return
+    set({ loadingOlder: true, olderError: "" })
+    const limit = Math.max(s.rows.length, s.limit) + historyPageSize
+    try {
+      const rows = await historyRows(props.sessionID, limit + 1)
+      if (abort.signal.aborted) return
+      const scroller = props.scroller
+      const top = scroller.getBoundingClientRect().top
+      const anchor = Array.from(scroller.querySelectorAll(".lite-turn, .lite-transcript > details")).find(
+        (element) => element.getBoundingClientRect().bottom > top,
+      )
+      const offset = anchor?.getBoundingClientRect().top
+      // The tail may have streamed more parts while this page was in flight.
+      const oldest = s.rows[0]?.id ?? first
+      const earlier = rows.slice(-limit).filter((row) => row.id < first && row.id < oldest)
+      batch(() => {
+        set("rows", [...earlier, ...s.rows])
+        set("limit", Math.max(s.limit, limit))
+        set("more", rows.length > limit)
+      })
+      if (anchor?.isConnected && offset !== undefined) scroller.scrollTop += anchor.getBoundingClientRect().top - offset
+    } catch (err) {
+      if (!abort.signal.aborted) set("olderError", failure(err))
+    } finally {
+      if (!abort.signal.aborted) set("loadingOlder", false)
+    }
   }
   return (
     <div data-testid="lite-transcript" class="lite-transcript">
       <Show when={s.more}>
-        <button class="lite-link" onClick={() => void older().catch((err) => set("error", failure(err)))}>
-          Load earlier messages
+        <Show when={s.olderError}>
+          {(error) => (
+            <p role="alert" class="lite-warning">
+              {error()}
+            </p>
+          )}
+        </Show>
+        <button class="lite-link" disabled={s.loadingOlder} onClick={() => void older()}>
+          {s.loadingOlder
+            ? "Loading earlier messages…"
+            : s.olderError
+              ? "Retry loading earlier messages"
+              : "Load earlier messages"}
         </button>
       </Show>
       <Show when={s.initial}>

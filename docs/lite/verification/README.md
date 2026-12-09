@@ -1,5 +1,9 @@
 # OpenScience Lite 實測紀錄
 
+## 向上捲動載入對話紀錄
+
+瀏覽器開啟包含 84 則訊息的測試對話，停在最新訊息。向上捲動後，測試刻意延遲較早紀錄的回應，並在等待期間繼續捲動。新資料出現後，同一段訊息的位置誤差小於 2 個 CSS 像素。再次向上捲動即可讀到第一則訊息，84 則訊息各出現一次。另測試窄螢幕鍵盤捲動、讀取失敗後重試，以及近期內容未填滿畫面時的向上滾輪操作。[載入中的對話](lite-earlier-messages.png) · [瀏覽器測試報告](lite-earlier-messages-tests.png)
+
 ## Codex 訂閱與 SSH 顯存
 
 已從本機 Lite 連接的 Codex 訂閱讀取額度視窗，並透過釘選主機金鑰的 OpenSSH 連線查詢實體 NVIDIA GeForce RTX 4090。查到的已用與總顯存和同一台機器執行 `nvidia-smi` 的結果一致。AMD 讀取流程以 Linux DRM 測試資料驗證。
