@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- In Lite, **Files written** lists up to three files directly. Longer lists collapse into a single row with the file count.
+
 - Scroll up near the top of a Lite conversation to load earlier messages. The passage you are reading stays in place as history loads.
 
 - Open **Usage** in the Lite conversation header to see your Codex subscription limits and the GPU memory on that conversation’s SSH host.

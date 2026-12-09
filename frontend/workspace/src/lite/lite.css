@@ -1032,10 +1032,17 @@ p {
 .lite-outputs {
   margin: 12px 0 18px;
 }
-.lite-outputs h3 {
+.lite-outputs h3,
+.lite-outputs summary {
   font-size: 11px;
   color: var(--muted);
+}
+.lite-outputs h3,
+.lite-outputs details[open] > summary {
   margin-bottom: 6px;
+}
+.lite-outputs summary {
+  cursor: pointer;
 }
 .lite-outputs button {
   font-size: 12px;

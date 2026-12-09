@@ -1,5 +1,9 @@
 # OpenScience Lite 實測紀錄
 
+## 收合 Files written
+
+瀏覽器測試從輸入框請本機測試模型寫出五份 Markdown。前三個檔名直接顯示，第四份寫完時收合為一列。用 Enter 展開後，第五份寫入時清單仍開著。點選第五個檔名後，Files 預覽顯示該檔內容。[收合畫面](lite-files-written-collapsed.png) · [測試報告](lite-files-written-tests.png)
+
 ## 向上捲動載入對話紀錄
 
 瀏覽器開啟包含 84 則訊息的測試對話，停在最新訊息。向上捲動後，測試刻意延遲較早紀錄的回應，並在等待期間繼續捲動。新資料出現後，同一段訊息的位置誤差小於 2 個 CSS 像素。再次向上捲動即可讀到第一則訊息，84 則訊息各出現一次。另測試窄螢幕鍵盤捲動、讀取失敗後重試，以及近期內容未填滿畫面時的向上滾輪操作。[載入中的對話](lite-earlier-messages.png) · [瀏覽器測試報告](lite-earlier-messages-tests.png)

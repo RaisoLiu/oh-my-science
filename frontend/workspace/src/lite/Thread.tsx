@@ -75,6 +75,15 @@ function Messages(props: {
       { canonicalOnly: true, resolve: workspaceReceiptPath },
     ),
   )
+  const FileButtons = () => (
+    <For each={outputs()}>
+      {(path) => (
+        <button title={path} onClick={() => props.onFile(path, props.sessionID)}>
+          {path.split(/[\\/]/).at(-1)}
+        </button>
+      )}
+    </For>
+  )
   return (
     <>
       <For
@@ -169,14 +178,20 @@ function Messages(props: {
       </For>
       <Show when={outputs().length}>
         <section class="lite-outputs" aria-label="Files written">
-          <h3>Files written</h3>
-          <For each={outputs()}>
-            {(path) => (
-              <button title={path} onClick={() => props.onFile(path, props.sessionID)}>
-                {path.split(/[\\/]/).at(-1)}
-              </button>
-            )}
-          </For>
+          <Show
+            when={outputs().length > 3}
+            fallback={
+              <>
+                <h3>Files written</h3>
+                <FileButtons />
+              </>
+            }
+          >
+            <details>
+              <summary>Files written ({outputs().length})</summary>
+              <FileButtons />
+            </details>
+          </Show>
         </section>
       </Show>
     </>

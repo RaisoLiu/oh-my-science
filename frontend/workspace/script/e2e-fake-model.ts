@@ -21,7 +21,7 @@ type ToolCall = {
   id: string
   type: "function"
   function: {
-    name: "question" | "read" | "bash"
+    name: "question" | "read" | "bash" | "write"
     arguments: string
   }
 }
@@ -98,6 +98,22 @@ function requestedToolNames(body: ChatRequest) {
 }
 
 function toolCallFor(body: ChatRequest): { call: ToolCall; sentinel: string } | undefined {
+  const last = Array.isArray(body.messages) ? body.messages.at(-1) : undefined
+  const table = last?.role === "user" && textFrom(last).match(/\bSave calibration table ([1-5])\./)
+  if (table && requestedToolNames(body).includes("write")) {
+    const id = "calibration-" + table[1]
+    return {
+      sentinel: id,
+      call: {
+        id: "call_" + id,
+        type: "function",
+        function: {
+          name: "write",
+          arguments: JSON.stringify({ filePath: id + ".md", content: "# Calibration table " + table[1] }),
+        },
+      },
+    }
+  }
   const sentinel = findSentinel(body)
   if (!sentinel || hasToolResult(body.messages)) return undefined
 
