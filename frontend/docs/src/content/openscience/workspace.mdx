@@ -24,6 +24,10 @@ Select the model button in the message box to open **Conversation settings**. Ch
 
 In the same dialog, select an **SSH compute host** to use for compute jobs in this conversation. Use **Manage SSH hosts** to register and test a host first. Conversations in the same project can use different hosts and models. Your selection applies when a compute job omits its target. Jobs already running stay on the host where they started. Remote dispatch uses the existing project permissions and SSH host verification.
 
+Open **Usage** beside **Workers** in the conversation header to check the connected Codex account’s subscription limits. Each window shows the percentage used and its reset time when available. A cached reading keeps its original timestamp.
+
+**SSH GPU memory** shows used and total memory per GPU on the selected SSH host. It reads NVIDIA GPUs through `nvidia-smi` and AMD dedicated VRAM through Linux DRM. The reading covers the whole GPU, including other users’ processes. After a successful reading, it updates every 15 seconds while the panel is visible. **Refresh** reads both GPU memory and Codex usage again. For a cluster, select the SSH host where the GPUs are installed.
+
 To comment on a reply, select a passage, choose **Add note**, enter your comment, and select **Save note**. The notebook icon above the message box shows how many notes you have collected in this conversation. Open it to read each quote, edit its comment, or remove it. Select **Send** to submit all the notes as one message. You can also type a message to include with them.
 
 Open **Research** to save a research plan, discover papers and annotate a project library, or download selected sources and results with their checksums and provenance. Use **Project manager → Import from Claude Science** to continue from a downloaded chat JSON, artifact ZIP, and individual files.

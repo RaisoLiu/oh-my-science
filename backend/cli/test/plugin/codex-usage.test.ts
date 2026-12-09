@@ -46,3 +46,12 @@ test("a non-positive reset-at omits the window", () => {
   )
   expect(info?.windows).toEqual([])
 })
+
+test("a missing or invalid usage percentage is not a measured zero", () => {
+  const headers = new Headers({ "x-codex-primary-window-minutes": "300", "x-codex-primary-reset-at": "2000000000" })
+  expect(CodexUsage.parse(headers)?.windows).toEqual([])
+  headers.set("x-codex-primary-used-percent", "unknown")
+  expect(CodexUsage.parse(headers)?.windows).toEqual([])
+  headers.set("x-codex-primary-used-percent", "0")
+  expect(CodexUsage.parse(headers)?.windows[0]?.usedPercent).toBe(0)
+})

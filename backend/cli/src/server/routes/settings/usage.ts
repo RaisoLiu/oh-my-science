@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception"
 import { bodyLimit } from "hono/body-limit"
 import { BillingImport } from "@/session/billing-import"
+import { codexSubscriptionUsage, CodexSubscriptionUsage } from "@/plugin/codex-subscription"
 import { Hono } from "hono"
 import { describeRoute, resolver, validator } from "hono-openapi"
 import z from "zod"
@@ -65,6 +66,23 @@ const Remote = z.object({
 
 export const UsageSettingsRoutes = lazy(() => {
   const app = new Hono()
+  app.get(
+    "/codex",
+    describeRoute({
+      summary: "Read the connected ChatGPT subscription's Codex usage windows",
+      operationId: "settings.usage.codex",
+      responses: {
+        200: {
+          description: "Subscription usage",
+          content: { "application/json": { schema: resolver(CodexSubscriptionUsage) } },
+        },
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store")
+      return c.json(await codexSubscriptionUsage())
+    },
+  )
   app.get(
     "/imports",
     describeRoute({

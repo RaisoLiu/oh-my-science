@@ -488,6 +488,8 @@ import type {
   SettingsComputeProviderEnabledResponses,
   SettingsComputeSshAddErrors,
   SettingsComputeSshAddResponses,
+  SettingsComputeSshGpusErrors,
+  SettingsComputeSshGpusResponses,
   SettingsComputeSshRemoveResponses,
   SettingsComputeSshTestErrors,
   SettingsComputeSshTestResponses,
@@ -534,6 +536,7 @@ import type {
   SettingsUpdatesStageResponses,
   SettingsUpdatesStateResponses,
   SettingsUsageBillingResponses,
+  SettingsUsageCodexResponses,
   SettingsUsageImportBillingResponses,
   SettingsUsageImportsResponses,
   SettingsUsageLocalErrors,
@@ -1514,6 +1517,27 @@ export class Ssh extends HeyApiClient {
   }
 
   /**
+   * Read GPU memory on a verified SSH host
+   */
+  public gpus<ThrowOnError extends boolean = false>(
+    parameters: {
+      id: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "id" }] }])
+    return (options?.client ?? this.client).get<
+      SettingsComputeSshGpusResponses,
+      SettingsComputeSshGpusErrors,
+      ThrowOnError
+    >({
+      url: "/settings/compute/ssh/{id}/gpus",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
    * Test an SSH compute host
    */
   public test<ThrowOnError extends boolean = false>(
@@ -2149,6 +2173,16 @@ export class UsageLogging extends HeyApiClient {
 }
 
 export class Usage extends HeyApiClient {
+  /**
+   * Read the connected ChatGPT subscription's Codex usage windows
+   */
+  public codex<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<SettingsUsageCodexResponses, unknown, ThrowOnError>({
+      url: "/settings/usage/codex",
+      ...options,
+    })
+  }
+
   /**
    * List local provider billing imports
    */

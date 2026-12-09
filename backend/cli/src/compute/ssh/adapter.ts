@@ -1614,6 +1614,46 @@ finally:
     return file
   }
 
+  export const GPU_QUERY = `for card in /sys/class/drm/card[0-9]*; do
+  index=\${card##*/card}
+  case "$index" in *[!0-9]*|'') continue ;; esac
+  device="$card/device"
+  [ -r "$device/vendor" ] && IFS= read -r vendor < "$device/vendor" || continue
+  case "$vendor" in
+    0x10de) printf 'NVIDIA-DRM\\n'; continue ;;
+    0x1002) ;;
+    *) continue ;;
+  esac
+  name="AMD GPU"
+  [ -r "$device/product_name" ] && IFS= read -r name < "$device/product_name"
+  used=
+  total=
+  [ -r "$device/mem_info_vram_used" ] && IFS= read -r used < "$device/mem_info_vram_used"
+  [ -r "$device/mem_info_vram_total" ] && IFS= read -r total < "$device/mem_info_vram_total"
+  printf 'AMD\\t%s\\t%s\\t%s\\t%s\\n' "$index" "\${name:-AMD GPU}" "$used" "$total"
+done
+command -v nvidia-smi >/dev/null 2>&1 || exit 127
+LC_ALL=C nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader,nounits 2>&1 || exit 1
+printf 'NVIDIA-QUERY-OK\\n'`
+
+  export async function queryGpuMemory(host: Host, signal: AbortSignal) {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openscience-ssh-gpu-"))
+    try {
+      const knownFile = await known(host, root)
+      const ssh = await executable("ssh")
+      const [binary, ...args] = argv(host, knownFile, GPU_QUERY, ssh)
+      signal.throwIfAborted()
+      return await collect(spawn(binary, args, { env: env(), stdio: ["ignore", "pipe", "pipe"] }), {
+        signal,
+        maxStdoutBytes: 32 * 1024,
+        maxStderrBytes: 8 * 1024,
+        timeoutMs: 10_000,
+      })
+    } finally {
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  }
+
   export function invoke(
     spec: Spec,
     action: "submit" | "status" | "cancel" | "log" | "harvest" | "release",

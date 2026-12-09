@@ -2995,6 +2995,35 @@ export type NotFoundError = {
   }
 }
 
+export type SshGpuMemoryReading =
+  | {
+      hostLabel: string
+      observedAt: number
+      status: "available"
+      gpus: Array<{
+        vendor: "amd" | "nvidia"
+        index: number
+        name: string
+        memoryUsedMiB: number
+        memoryTotalMiB: number
+      }>
+      partial?: true
+    }
+  | {
+      hostLabel: string
+      observedAt: number
+      status: "none"
+    }
+  | {
+      hostLabel: string
+      status: "unverified"
+    }
+  | {
+      hostLabel: string
+      status: "unavailable"
+      reason: "connection" | "telemetry" | "invalid-reading"
+    }
+
 export type CliShimStatus = {
   home: string
   directory: string
@@ -5713,6 +5742,33 @@ export type SettingsComputeSshAddResponses = {
 }
 
 export type SettingsComputeSshAddResponse = SettingsComputeSshAddResponses[keyof SettingsComputeSshAddResponses]
+
+export type SettingsComputeSshGpusData = {
+  body?: never
+  path: {
+    id: string
+  }
+  query?: never
+  url: "/settings/compute/ssh/{id}/gpus"
+}
+
+export type SettingsComputeSshGpusErrors = {
+  /**
+   * Not found
+   */
+  404: NotFoundError
+}
+
+export type SettingsComputeSshGpusError = SettingsComputeSshGpusErrors[keyof SettingsComputeSshGpusErrors]
+
+export type SettingsComputeSshGpusResponses = {
+  /**
+   * GPU memory on this host
+   */
+  200: SshGpuMemoryReading
+}
+
+export type SettingsComputeSshGpusResponse = SettingsComputeSshGpusResponses[keyof SettingsComputeSshGpusResponses]
 
 export type SettingsComputeSshTestData = {
   body?: never
@@ -10372,6 +10428,40 @@ export type SettingsUsageLoggingHealthResponses = {
 
 export type SettingsUsageLoggingHealthResponse =
   SettingsUsageLoggingHealthResponses[keyof SettingsUsageLoggingHealthResponses]
+
+export type SettingsUsageCodexData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/settings/usage/codex"
+}
+
+export type SettingsUsageCodexResponses = {
+  /**
+   * Subscription usage
+   */
+  200:
+    | {
+        status: "ok"
+        source: "live" | "cached"
+        observedAt: number
+        plan?: string
+        windows: Array<{
+          name: "primary" | "secondary"
+          usedPercent: number
+          windowMinutes: number
+          resetAt?: number
+        }>
+      }
+    | {
+        status: "disconnected"
+      }
+    | {
+        status: "unavailable"
+      }
+}
+
+export type SettingsUsageCodexResponse = SettingsUsageCodexResponses[keyof SettingsUsageCodexResponses]
 
 export type SettingsUsageImportsData = {
   body?: never

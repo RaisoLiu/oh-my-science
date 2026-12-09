@@ -1,5 +1,11 @@
 # OpenScience Lite 實測紀錄
 
+## Codex 訂閱與 SSH 顯存
+
+已從本機 Lite 連接的 Codex 訂閱讀取額度視窗，並透過釘選主機金鑰的 OpenSSH 連線查詢實體 NVIDIA GeForce RTX 4090。查到的已用與總顯存和同一台機器執行 `nvidia-smi` 的結果一致。AMD 讀取流程以 Linux DRM 測試資料驗證。
+
+瀏覽器截圖使用測試額度與兩張模擬 GPU 的讀數。測試涵蓋手動更新、只在面板開啟時輪詢顯存，以及手機切換對話後顯示對應的 SSH 狀態。[Usage 面板](lite-usage.png) · [瀏覽器測試報告](lite-usage-tests.png)
+
 ## 每個對話的模型與 SSH 主機
 
 同一專案的兩個對話使用不同的主模型、推理強度與 SSH 主機。測試從兩個實際送到本機測試供應商的請求核對模型，重新整理後再讀取對話設定。另以自動 Reviewer 與具名 Worker 實際執行任務，核對子對話的模型與推理強度。[對話設定截圖](lite-conversation-model-ssh.png)

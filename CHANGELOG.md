@@ -8,6 +8,8 @@ tagged release also ships native binaries for Linux, macOS, and Windows.
 
 ## Unreleased
 
+- Open **Usage** in the Lite conversation header to see your Codex subscription limits and the GPU memory on that conversation’s SSH host.
+
 - Lite conversations can choose their own main, Reviewer, and worker models and reasoning levels. Select a saved SSH compute host in the same dialog to direct that conversation’s compute jobs.
 
 - Attach ZIP archives to a conversation using the paperclip or drag and drop. Reopen the conversation to download the original archive.

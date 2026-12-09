@@ -10,6 +10,7 @@ import { Global } from "../../../global"
 import { errors } from "../../error"
 import { lazy } from "@synsci/util/lazy"
 import { JobBroker } from "../../../compute/job-broker"
+import { SshGpuMemory } from "../../../compute/ssh/gpu-memory"
 import { Instance } from "../../../project/instance"
 import { InstanceBootstrap } from "../../../project/bootstrap"
 import { HTTPException } from "hono/http-exception"
@@ -1408,6 +1409,27 @@ export const ComputeSettingsRoutes = lazy(() =>
         ComputeSettings.SshHost.omit({ id: true, fingerprint: true, host_key: true, proxy_jump_host_keys: true }),
       ),
       async (c) => c.json(await ComputeSettings.addSshHost(c.req.valid("json"))),
+    )
+    .get(
+      "/ssh/:id/gpus",
+      describeRoute({
+        summary: "Read GPU memory on a verified SSH host",
+        operationId: "settings.compute.ssh.gpus",
+        responses: {
+          200: {
+            description: "GPU memory on this host",
+            content: { "application/json": { schema: resolver(SshGpuMemory.Reading) } },
+          },
+          ...errors(404),
+        },
+      }),
+      validator("param", z.object({ id: z.string() })),
+      async (c) => {
+        c.header("Cache-Control", "no-store")
+        const host = await ComputeSettings.findSshHost(c.req.valid("param").id)
+        if (!host) return c.json({ error: "SSH host not found" }, 404)
+        return c.json(await SshGpuMemory.read(host, c.req.raw.signal))
+      },
     )
     .post(
       "/ssh/:id/test",

@@ -29,10 +29,19 @@ export namespace CodexUsage {
     for (const name of ["primary", "secondary"] as const) {
       const windowMinutes = number(headers.get(`x-codex-${name}-window-minutes`))
       const resetAt = number(headers.get(`x-codex-${name}-reset-at`))
-      if (!windowMinutes || resetAt === undefined || resetAt <= 0) continue
+      const usedPercent = number(headers.get(`x-codex-${name}-used-percent`))
+      if (
+        !windowMinutes ||
+        windowMinutes <= 0 ||
+        !resetAt ||
+        resetAt <= 0 ||
+        usedPercent === undefined ||
+        usedPercent < 0
+      )
+        continue
       windows.push({
         name,
-        usedPercent: number(headers.get(`x-codex-${name}-used-percent`)) ?? 0,
+        usedPercent,
         windowMinutes,
         resetAt: resetAt * 1000,
       })

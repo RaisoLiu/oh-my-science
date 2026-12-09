@@ -6193,6 +6193,50 @@
         ]
       }
     },
+    "/settings/compute/ssh/{id}/gpus": {
+      "get": {
+        "operationId": "settings.compute.ssh.gpus",
+        "summary": "Read GPU memory on a verified SSH host",
+        "responses": {
+          "200": {
+            "description": "GPU memory on this host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshGpuMemoryReading"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "js",
+            "source": "import { createOpenScienceClient } from \"@synsci/sdk\"\n\nconst client = createOpenScienceClient()\nawait client.settings.compute.ssh.gpus({\n  ...\n})"
+          }
+        ]
+      }
+    },
     "/settings/compute/ssh/{id}/test": {
       "post": {
         "operationId": "settings.compute.ssh.test",
@@ -22660,6 +22704,117 @@
           {
             "lang": "js",
             "source": "import { createOpenScienceClient } from \"@synsci/sdk\"\n\nconst client = createOpenScienceClient()\nawait client.settings.usageLogging.health({\n  ...\n})"
+          }
+        ]
+      }
+    },
+    "/settings/usage/codex": {
+      "get": {
+        "operationId": "settings.usage.codex",
+        "summary": "Read the connected ChatGPT subscription's Codex usage windows",
+        "responses": {
+          "200": {
+            "description": "Subscription usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "ok"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "live",
+                            "cached"
+                          ]
+                        },
+                        "observedAt": {
+                          "type": "number"
+                        },
+                        "plan": {
+                          "type": "string"
+                        },
+                        "windows": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "enum": [
+                                  "primary",
+                                  "secondary"
+                                ]
+                              },
+                              "usedPercent": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "windowMinutes": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "resetAt": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "usedPercent",
+                              "windowMinutes"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "source",
+                        "observedAt",
+                        "windows"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "disconnected"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "unavailable"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "js",
+            "source": "import { createOpenScienceClient } from \"@synsci/sdk\"\n\nconst client = createOpenScienceClient()\nawait client.settings.usage.codex({\n  ...\n})"
           }
         ]
       }
@@ -72185,6 +72340,141 @@
         "required": [
           "name",
           "data"
+        ]
+      },
+      "SshGpuMemoryReading": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "hostLabel": {
+                "type": "string"
+              },
+              "observedAt": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "const": "available"
+              },
+              "gpus": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "vendor": {
+                      "type": "string",
+                      "enum": [
+                        "amd",
+                        "nvidia"
+                      ]
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "memoryUsedMiB": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "memoryTotalMiB": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "vendor",
+                    "index",
+                    "name",
+                    "memoryUsedMiB",
+                    "memoryTotalMiB"
+                  ]
+                }
+              },
+              "partial": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "hostLabel",
+              "observedAt",
+              "status",
+              "gpus"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "hostLabel": {
+                "type": "string"
+              },
+              "observedAt": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "const": "none"
+              }
+            },
+            "required": [
+              "hostLabel",
+              "observedAt",
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "hostLabel": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "const": "unverified"
+              }
+            },
+            "required": [
+              "hostLabel",
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "hostLabel": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "const": "unavailable"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "connection",
+                  "telemetry",
+                  "invalid-reading"
+                ]
+              }
+            },
+            "required": [
+              "hostLabel",
+              "status",
+              "reason"
+            ]
+          }
         ]
       },
       "CliShimStatus": {

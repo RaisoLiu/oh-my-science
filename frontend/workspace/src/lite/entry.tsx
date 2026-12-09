@@ -44,6 +44,7 @@ const DraftNotes = lazy(() => import("./DraftNotes"))
 import { conversationIcon } from "./conversation-icon"
 import { loadNewSettings, storeNewSettings, type ConversationSettings } from "./conversation-settings"
 const ConversationSettingsDialog = lazy(() => import("./ConversationSettings"))
+const UsagePanel = lazy(() => import("./UsagePanel"))
 import type { ConversationManagement, ConversationChange } from "./ConversationManager"
 const ConversationManager = lazy(() => import("./ConversationManager"))
 import { idleRate, type RateDisplay } from "./throughput"
@@ -99,7 +100,7 @@ function App() {
     draggingFiles: false,
     error: "",
     status: "Ready",
-    workersOpen: false,
+    headerPanel: undefined as "workers" | "usage" | undefined,
     rate: idleRate as RateDisplay,
     sending: false,
     loading: true,
@@ -336,6 +337,8 @@ function App() {
   let drawerHeading!: HTMLDivElement
   let workersTrigger!: HTMLButtonElement
   let workersPanel!: HTMLElement
+  let usageTrigger!: HTMLButtonElement
+  let usagePanel!: HTMLElement
   let workersList!: HTMLDivElement
   let conversation!: HTMLElement
   let follow = true
@@ -720,7 +723,7 @@ function App() {
     const current = api()
     if (!current) return
     const ticket = ++fileTicket
-    set({ panel: "files", resolvingFile: true, mobileNav: false, workersOpen: false, error: "" })
+    set({ panel: "files", resolvingFile: true, mobileNav: false, headerPanel: undefined, error: "" })
     try {
       const response = await current.request("/file/resolve", undefined, { path, sessionID: owner })
       const file = await json<{ path: string | null; scope: "session" | "project" | null }>(response)
@@ -764,19 +767,21 @@ function App() {
   createEffect(() => {
     document.title = `${session()?.title || "Research workspace"} · OpenScience Lite`
   })
-  createEffect(on(currentKey, () => set("workersOpen", false), { defer: true }))
+  createEffect(on(currentKey, () => set("headerPanel", undefined), { defer: true }))
   createEffect(() => {
-    if (!state.workersOpen) return
-    workersPanel.focus({ preventScroll: true })
+    if (!state.headerPanel) return
+    const panel = state.headerPanel === "usage" ? usagePanel : workersPanel
+    const trigger = state.headerPanel === "usage" ? usageTrigger : workersTrigger
+    panel.focus({ preventScroll: true })
     function dismiss(event: Event) {
       const path = event.composedPath()
-      if (!path.includes(workersPanel) && !path.includes(workersTrigger)) set("workersOpen", false)
+      if (!path.includes(panel) && !path.includes(trigger)) set("headerPanel", undefined)
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return
       event.preventDefault()
-      set("workersOpen", false)
-      workersTrigger.focus({ preventScroll: true })
+      set("headerPanel", undefined)
+      trigger.focus({ preventScroll: true })
     }
     document.addEventListener("pointerdown", dismiss, true)
     document.addEventListener("focusin", dismiss)
@@ -1014,12 +1019,48 @@ function App() {
             aria-label="Workers"
             title="Workers"
             aria-haspopup="dialog"
-            aria-expanded={state.workersOpen}
+            aria-expanded={state.headerPanel === "workers"}
             aria-controls="lite-workers"
-            onClick={() => set("workersOpen", (open) => !open)}
+            onClick={() => set("headerPanel", (open) => (open === "workers" ? undefined : "workers"))}
           >
             <LiteIcon name="Network" />
           </button>
+          <button
+            ref={usageTrigger}
+            type="button"
+            class="lite-workers-trigger"
+            aria-label="Usage"
+            title="Codex usage and SSH GPU memory"
+            aria-haspopup="dialog"
+            aria-expanded={state.headerPanel === "usage"}
+            aria-controls="lite-usage"
+            onClick={() => set("headerPanel", (open) => (open === "usage" ? undefined : "usage"))}
+          >
+            <LiteIcon name="ChartColumn" />
+          </button>
+          <section
+            ref={usagePanel}
+            id="lite-usage"
+            class="lite-workers lite-usage"
+            role="dialog"
+            aria-label="Usage"
+            tabIndex={-1}
+            hidden={state.headerPanel !== "usage"}
+          >
+            <Show when={state.headerPanel === "usage"}>
+              <Suspense fallback={<p class="lite-muted">Loading usage…</p>}>
+                <UsagePanel
+                  api={api()}
+                  hostID={settings()?.sshHostID}
+                  onSettings={() => {
+                    set("headerPanel", undefined)
+                    if (api()) set({ editingSettings: true, managingConnections: false })
+                    else set("projectForm", true)
+                  }}
+                />
+              </Suspense>
+            </Show>
+          </section>
           <section
             ref={workersPanel}
             id="lite-workers"
@@ -1027,7 +1068,7 @@ function App() {
             role="dialog"
             aria-labelledby="lite-workers-title"
             tabIndex={-1}
-            hidden={!state.workersOpen}
+            hidden={state.headerPanel !== "workers"}
           >
             <h2 id="lite-workers-title">Workers</h2>
             <Show when={!state.sessionID}>
@@ -1104,7 +1145,7 @@ function App() {
                   directory={project()!.worktree}
                   sessionID={id}
                   workersMount={workersList}
-                  workersOpen={state.workersOpen}
+                  workersOpen={state.headerPanel === "workers"}
                   runMessageID={state.runMessageID}
                   active={!!state.run || state.sending}
                   onRate={(rate) => {
